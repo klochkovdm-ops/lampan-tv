@@ -66,6 +66,11 @@ class AudioCaptureService : Service() {
     @Volatile private var reconnecting = false
     private var wakeJob: Job? = null
     @Volatile private var lastMediaIndex = -1
+    private fun canForwardSystemVolume(): Boolean =
+        getSystemService(android.os.PowerManager::class.java).isInteractive &&
+            !screenWasOff && !reconnecting &&
+            android.os.SystemClock.elapsedRealtime() >= wakeVolumeGuardUntil
+
     private fun syncSystemVolume(percent: Int) {
         val audio = getSystemService(AudioManager::class.java)
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -80,11 +85,20 @@ class AudioCaptureService : Service() {
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
             val previous = lastMediaIndex
             lastMediaIndex = index
-            if (captureStarted && !screenWasOff && !reconnecting && android.os.SystemClock.elapsedRealtime() >= wakeVolumeGuardUntil && previous >= 0 && previous != index) {
+            if (captureStarted && canForwardSystemVolume() && previous >= 0 && previous != index) {
                 val target = (index * 100f / max).roundToInt()
-                scope.launch {
-                    receiverChangeMutex.withLock {
-                        setVolumes(null, target.coerceIn(0, 100), 0)
+                if (index == max && previous < max - 1) {
+                    // Ignore HDMI/power-related jumps to maximum; normal remote steps still work.
+                    syncSystemVolume((currentVolume * 100).roundToInt())
+                } else {
+                    scope.launch {
+                        delay(600)
+                        receiverChangeMutex.withLock {
+                            if (captureStarted && canForwardSystemVolume() &&
+                                audio.getStreamVolume(AudioManager.STREAM_MUSIC) == index) {
+                                setVolumes(null, target.coerceIn(0, 100), 0)
+                            }
+                        }
                     }
                 }
             }
@@ -170,7 +184,7 @@ class AudioCaptureService : Service() {
                 }
             }
         } finally {
-            wakeVolumeGuardUntil = android.os.SystemClock.elapsedRealtime() + 1500
+            wakeVolumeGuardUntil = android.os.SystemClock.elapsedRealtime() + 15000
             reconnecting = false
         }
     }
