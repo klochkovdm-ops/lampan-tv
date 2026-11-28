@@ -14,6 +14,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
@@ -27,7 +28,21 @@ jobs:
           mkdir -p "$HOME/.android"
           printf '%s' "$TV_SIGNING_KEY" | base64 --decode > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
-      - run: chmod +x gradlew && ./gradlew assembleStandardDebug --stacktrace
+      - name: Build with retry for transient Maven rate limits
+        shell: bash
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3 4; do
+            if ./gradlew assembleStandardDebug --stacktrace --max-workers=2; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Build failed after 4 attempts"
+              exit 1
+            fi
+            echo "Build attempt $attempt failed; retrying dependency resolution"
+            sleep $((attempt * 30))
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: lampan-tv-apk
