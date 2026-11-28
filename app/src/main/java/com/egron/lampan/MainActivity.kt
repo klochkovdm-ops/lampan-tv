@@ -137,6 +137,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     MainScreen(
                         isDarkTheme = isDarkTheme,
+                        bootLaunch = intent.getBooleanExtra("TV_BOOT", false),
                         onToggleTheme = {
                             isDarkTheme = !isDarkTheme
                             preferences.saveDarkThemeEnabled(isDarkTheme)
@@ -237,13 +238,22 @@ private fun preferredReceiverAddress(device: AirPlayDevice): String {
 @Composable
 fun MainScreen(
     isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    bootLaunch: Boolean = false
 ) {
     val context = LocalContext.current
     val prefsManager = remember { PreferencesManager(context) }
     val airPlay2CredentialStore = remember { AirPlay2CredentialStore(context) }
     val uiScope = rememberCoroutineScope()
-    val currentSsid = remember { getCurrentSsid(context) }
+    var currentSsid by remember { mutableStateOf(getCurrentSsid(context)) }
+    LaunchedEffect(bootLaunch) {
+        if (bootLaunch) {
+            repeat(30) {
+                delay(2000)
+                currentSsid = getCurrentSsid(context)
+            }
+        }
+    }
 
     val initialIpAddress = remember(currentSsid) {
         val networkAddress = prefsManager.getIpForSsid(currentSsid)
@@ -275,7 +285,7 @@ fun MainScreen(
             }
         }
     }
-    var ipAddress by remember { mutableStateOf(initialIpAddress) }
+    var ipAddress by remember(initialIpAddress) { mutableStateOf(initialIpAddress) }
 
     // Function to update IP and save to prefs
     val updateIpAddress = { newIp: String ->
@@ -328,6 +338,7 @@ fun MainScreen(
         mutableStateOf(prefsManager.isDebugInformationEnabled())
     }
     var autoStartAttempted by rememberSaveable { mutableStateOf(false) }
+    var bootHomeSent by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showManualEntry by rememberSaveable { mutableStateOf(initialIpAddress.isNotBlank() && initialDevice == null) }
     var showReceiverOptions by rememberSaveable { mutableStateOf(false) }
@@ -557,6 +568,10 @@ fun MainScreen(
                         AudioCaptureService.EXTRA_RECEIVER_ERROR,
                     )
                     isConnected = streamActive
+                    if (bootLaunch && streamActive && active.isNotEmpty() && !bootHomeSent) {
+                        bootHomeSent = true
+                        context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
                     phoneMediaMuted = intent.getBooleanExtra(AudioCaptureService.EXTRA_PHONE_MEDIA_MUTED, false)
                     isConnecting = false
                     if (streamActive && active.isNotEmpty()) {
