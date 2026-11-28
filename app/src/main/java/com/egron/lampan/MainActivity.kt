@@ -862,6 +862,24 @@ fun MainScreen(
         }
     }
 
+    // TV prototype: start once when a remembered receiver is verified or reachable.
+    var autoStartAttempted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(receiverReachability, ipAddress, isConnected, isConnecting) {
+        if (!autoStartAttempted && !isConnected && !isConnecting &&
+            initialIpAddress.isNotBlank() && ipAddress == initialIpAddress &&
+            (receiverReachability == ReceiverReachability.VERIFIED ||
+                receiverReachability == ReceiverReachability.REACHABLE)) {
+            delay(1000)
+            autoStartAttempted = true
+            isConnecting = true
+            if (hasPermission(context, android.Manifest.permission.RECORD_AUDIO)) {
+                requestMediaProjection(context, launcher)
+            } else {
+                permissionsLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO))
+            }
+        }
+    }
+
     val scanPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
