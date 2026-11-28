@@ -12,8 +12,8 @@ class TvStartupService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("tv_startup", "Запуск Lampan", NotificationManager.IMPORTANCE_DEFAULT))
-        val launch = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("TV_BOOT", true)
-        val pending = PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val launch = Intent(this, TvBootActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("TV_BOOT", true)
+        val pending = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, "tv_startup")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("Lampan TV")
