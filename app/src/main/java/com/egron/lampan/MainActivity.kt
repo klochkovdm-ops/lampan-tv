@@ -27,6 +27,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.composed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -52,21 +56,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.Button as MaterialButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButton as MaterialIconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedButton as MaterialOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextButton as MaterialTextButton
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -1982,7 +1986,7 @@ private fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().toggleable(
+        modifier = Modifier.fillMaxWidth().tvFocus().toggleable(
             value = checked, role = Role.Switch, onValueChange = onCheckedChange,
         ).padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2184,7 +2188,7 @@ private fun SpeakerTimingCard(
                         onValueChangeFinished = {
                             onDelayChangeFinished(receiver.key, delayMs)
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).tvFocus(),
                         valueRange = 0f..MAX_RECEIVER_DELAY_MS.toFloat(),
                         steps = MAX_RECEIVER_DELAY_MS / RECEIVER_DELAY_STEP_MS - 1,
                     )
@@ -2260,6 +2264,7 @@ private fun DeviceRow(
                     this.selected = selected
                     stateDescription = if (selected) "Selected" else "Not selected"
                 }
+                .tvFocus()
                 .combinedClickable(
                     role = Role.Checkbox,
                     onClick = onClick,
@@ -2427,4 +2432,40 @@ private fun parseIpAndPort(rawIp: String): Pair<String, Int> {
     } else {
         Pair(rawIp.trim(), 7000) // Default port 7000
     }
+}
+
+private fun Modifier.tvFocus(): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    this.onFocusChanged { focused = it.isFocused || it.hasFocus }
+        .border(3.dp, if (focused) Color(0xFF42DFFF) else Color.Transparent, shape)
+}
+
+@Composable
+private fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    colors: androidx.compose.material3.ButtonColors = ButtonDefaults.buttonColors(),
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    MaterialButton(onClick = onClick, modifier = modifier.tvFocus().heightIn(min = 52.dp),
+        enabled = enabled, colors = colors, content = content)
+}
+
+@Composable
+private fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    MaterialOutlinedButton(onClick = onClick, modifier = modifier.tvFocus().heightIn(min = 48.dp),
+        enabled = enabled, content = content)
+}
+
+@Composable
+private fun TextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    MaterialTextButton(onClick = onClick, modifier = modifier.tvFocus().heightIn(min = 48.dp),
+        enabled = enabled, content = content)
+}
+
+@Composable
+private fun IconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    content: @Composable () -> Unit) {
+    MaterialIconButton(onClick = onClick, modifier = modifier.tvFocus().size(52.dp),
+        enabled = enabled, content = content)
 }
