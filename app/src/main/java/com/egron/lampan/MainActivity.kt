@@ -1877,6 +1877,23 @@ private fun SettingsScreen(
             }
         }
 
+        SectionCard(title = "TV audio latency") {
+            val latencyPrefs = LocalContext.current.getSharedPreferences("tv_latency", Context.MODE_PRIVATE)
+            var leadMs by remember { mutableStateOf(latencyPrefs.getInt("lead_ms", 250)) }
+            Text("Experimental playback lead. Stop and restart streaming after changing.")
+            listOf(250 to "Stable", 150 to "Low", 75 to "Minimum", 40 to "Experimental").forEach { (ms, name) ->
+                OutlinedButton(
+                    onClick = {
+                        leadMs = ms
+                        latencyPrefs.edit().putInt("lead_ms", ms).apply()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text((if (leadMs == ms) "Selected: " else "") + "$name ($ms ms)")
+                }
+            }
+        }
+
         SectionCard(title = "Streaming") {
             SettingsSwitchRow(
                 title = "Mute phone while streaming",
