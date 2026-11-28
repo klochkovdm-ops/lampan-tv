@@ -570,7 +570,7 @@ fun MainScreen(
                     isConnected = streamActive
                     if (bootLaunch && streamActive && active.isNotEmpty() && !bootHomeSent) {
                         bootHomeSent = true
-                        context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        context?.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                     phoneMediaMuted = intent.getBooleanExtra(AudioCaptureService.EXTRA_PHONE_MEDIA_MUTED, false)
                     isConnecting = false
