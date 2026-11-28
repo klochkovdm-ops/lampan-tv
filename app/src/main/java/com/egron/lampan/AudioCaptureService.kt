@@ -5,6 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import kotlinx.coroutines.delay
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjectionManager
 import android.media.AudioManager
@@ -57,9 +61,105 @@ class AudioCaptureService : Service() {
         PhoneMediaMute(AndroidMediaMuteOutput(getSystemService(AudioManager::class.java)))
     }
 
+    private var screenWasOff = false
+    @Volatile private var reconnecting = false
+    private var wakeJob: Job? = null
+    private var lastMediaIndex = -1
+    private val volumePoll = object : Runnable {
+        override fun run() {
+            val audio = getSystemService(AudioManager::class.java)
+            val index = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val previous = lastMediaIndex
+            lastMediaIndex = index
+            if (captureStarted && !reconnecting && previous >= 0 && previous != index) {
+                val delta = ((index - previous) * 100f / max).roundToInt()
+                scope.launch {
+                    receiverChangeMutex.withLock {
+                        setVolumes(null, ((currentVolume * 100).roundToInt() + delta).coerceIn(0, 100), 0)
+                    }
+                }
+            }
+            mainHandler.postDelayed(this, 250)
+        }
+    }
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> screenWasOff = true
+                Intent.ACTION_SCREEN_ON -> if (screenWasOff) {
+                    screenWasOff = false
+                    wakeJob?.cancel()
+                    wakeJob = scope.launch {
+                        delay(1500)
+                        reconnectAfterWake()
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(screenReceiver, filter)
+        mainHandler.post(volumePoll)
+    }
+
+    private suspend fun reconnectAfterWake() = receiverChangeMutex.withLock {
+        val capture = audioCapture ?: return@withLock
+        if (!captureStarted) return@withLock
+        val old = receiverSessionSnapshot()
+        if (old.isEmpty()) return@withLock
+        reconnecting = true
+        try {
+            old.forEach { runCatching { it.stop() } }
+            repeat(3) { attempt ->
+                if (audioCapture !== capture || !captureStarted) return@withLock
+                val fresh = old.associate { session ->
+                    session.target.address to createReceiverSession(session.target, AirPlay2CredentialStore(this), old.size > 1)
+                }
+                try {
+                    fresh.values.forEach { it.connect(volumeFor(it.target.address), synchronizeImmediately = false) }
+                    val installed = synchronized(receiverSessionLock) {
+                        if (audioCapture !== capture || !captureStarted) false
+                        else {
+                            receiverSessions = fresh
+                            groupTimeline = null
+                            true
+                        }
+                    }
+                    if (!installed) fresh.values.forEach { runCatching { it.stop() } }
+                    else sendStatusBroadcast("TV: AirPlay restored after wake")
+                    return@withLock
+                } catch (error: Exception) {
+                    fresh.values.forEach { runCatching { it.stop() } }
+                    sendStatusBroadcast("TV: reconnect attempt ${attempt + 1} failed: ${error.message}")
+                    if (attempt < 2) delay(2000)
+                }
+            }
+            mainHandler.post {
+                if (audioCapture === capture) {
+                    sendErrorBroadcast("TV: AirPlay reconnect failed")
+                    stopCapture()
+                    stopSelf()
+                }
+            }
+        } finally {
+            reconnecting = false
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(volumePoll)
+        unregisterReceiver(screenReceiver)
+        wakeJob?.cancel()
         stopCapture()
         super.onDestroy()
     }
@@ -277,6 +377,7 @@ class AudioCaptureService : Service() {
             }) { pcmData ->
                 // This runs on IO thread from AudioCapture
                 synchronized(receiverSessionLock) {
+                    if (reconnecting) return@synchronized
                     val timeline = groupTimeline ?: GroupTimeline(
                         networkClock.unixNanos() + GROUP_START_DELAY_MS * 1_000_000L,
                     ).also { timeline ->
