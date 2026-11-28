@@ -119,9 +119,18 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val silentBoot = this is TvBootActivity
+        if (silentBoot) {
+            window.setBackgroundDrawableResource(android.R.color.transparent)
+            window.decorView.alpha = 0f
+            window.setWindowAnimations(0)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (!isFinishing) finish()
+            }, 90000)
+        }
         enableEdgeToEdge()
         setContent {
             val preferences = remember { PreferencesManager(this@MainActivity) }
@@ -141,7 +150,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     MainScreen(
                         isDarkTheme = isDarkTheme,
-                        bootLaunch = intent.getBooleanExtra("TV_BOOT", false),
+                        bootLaunch = silentBoot || intent.getBooleanExtra("TV_BOOT", false),
                         onToggleTheme = {
                             isDarkTheme = !isDarkTheme
                             preferences.saveDarkThemeEnabled(isDarkTheme)
@@ -152,6 +161,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+class TvBootActivity : MainActivity()
 
 // Helper to get current WiFi SSID
 private fun getCurrentSsid(context: Context): String {
@@ -574,7 +585,8 @@ fun MainScreen(
                     isConnected = streamActive
                     if (bootLaunch && streamActive && active.isNotEmpty() && !bootHomeSent) {
                         bootHomeSent = true
-                        context?.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        if (context is TvBootActivity) context.finish()
+                        else context?.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                     phoneMediaMuted = intent.getBooleanExtra(AudioCaptureService.EXTRA_PHONE_MEDIA_MUTED, false)
                     isConnecting = false
