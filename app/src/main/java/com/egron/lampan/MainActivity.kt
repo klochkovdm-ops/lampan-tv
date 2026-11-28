@@ -1944,6 +1944,20 @@ private fun SettingsScreen(
             }
         }
 
+        SectionCard(title = "Updates") {
+            val updateContext = LocalContext.current
+            OutlinedButton(
+                onClick = {
+                    try {
+                        updateContext.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/klochkovdm-ops/lampan-tv/releases/download/lampan-tv-latest/Lampan-TV.apk")))
+                    } catch (e: android.content.ActivityNotFoundException) {
+                        Toast.makeText(updateContext, "No browser available", Toast.LENGTH_LONG).show()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Download latest update") }
+        }
+
         SectionCard(title = "About") {
             AboutRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             AboutRow(
