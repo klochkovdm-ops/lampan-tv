@@ -37,7 +37,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = 31
-        versionName = "0.6.4-tv-test4"
+        versionName = "0.6.4-tv-test5"
         buildConfigField(
             "String",
             "SOURCE_REVISION_TIME_UTC",
