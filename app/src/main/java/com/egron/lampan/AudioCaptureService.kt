@@ -65,7 +65,14 @@ class AudioCaptureService : Service() {
     @Volatile private var wakeVolumeGuardUntil = 0L
     @Volatile private var reconnecting = false
     private var wakeJob: Job? = null
-    private var lastMediaIndex = -1
+    @Volatile private var lastMediaIndex = -1
+    private fun syncSystemVolume(percent: Int) {
+        val audio = getSystemService(AudioManager::class.java)
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val index = (percent.coerceIn(0, 100) * max / 100f).roundToInt()
+        lastMediaIndex = index
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0)
+    }
     private val volumePoll = object : Runnable {
         override fun run() {
             val audio = getSystemService(AudioManager::class.java)
@@ -74,10 +81,10 @@ class AudioCaptureService : Service() {
             val previous = lastMediaIndex
             lastMediaIndex = index
             if (captureStarted && !screenWasOff && !reconnecting && android.os.SystemClock.elapsedRealtime() >= wakeVolumeGuardUntil && previous >= 0 && previous != index) {
-                val delta = ((index - previous) * 100f / max).roundToInt()
+                val target = (index * 100f / max).roundToInt()
                 scope.launch {
                     receiverChangeMutex.withLock {
-                        setVolumes(null, ((currentVolume * 100).roundToInt() + delta).coerceIn(0, 100), 0)
+                        setVolumes(null, target.coerceIn(0, 100), 0)
                     }
                 }
             }
@@ -144,7 +151,10 @@ class AudioCaptureService : Service() {
                         }
                     }
                     if (!installed) fresh.values.forEach { runCatching { it.stop() } }
-                    else sendStatusBroadcast("TV: AirPlay restored after wake")
+                    else {
+                        syncSystemVolume((currentVolume * 100).roundToInt())
+                        sendStatusBroadcast("TV: AirPlay restored after wake")
+                    }
                     return@withLock
                 } catch (error: Exception) {
                     fresh.values.forEach { runCatching { it.stop() } }
@@ -254,7 +264,10 @@ class AudioCaptureService : Service() {
                 volumeCommandJob = scope.launch {
                     previous?.join()
                     receiverChangeMutex.withLock {
-                        if (vol.isFinite()) setVolumes(receiver, (vol * 100).roundToInt(), requestId)
+                        if (vol.isFinite()) {
+                            setVolumes(receiver, (vol * 100).roundToInt(), requestId)
+                            syncSystemVolume((currentVolume * 100).roundToInt())
+                        }
                     }
                 }
             }
@@ -464,6 +477,7 @@ class AudioCaptureService : Service() {
                         }
                         capture.start()
                         captureStarted = true
+                        syncSystemVolume((currentVolume * 100).roundToInt())
                         updatePhoneMediaMute()
                     }
                     sendReceiverStateBroadcast()
