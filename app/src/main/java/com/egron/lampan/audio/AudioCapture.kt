@@ -35,7 +35,7 @@ class AudioCapture(
         val channelConfig = AudioFormat.CHANNEL_IN_STEREO
         val audioFormat = AudioFormat.ENCODING_PCM_16BIT
         
-        bufferSize = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat) * 2
+        bufferSize = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat)
     }
 
     @SuppressLint("MissingPermission") // Permission is checked in Service/Activity
