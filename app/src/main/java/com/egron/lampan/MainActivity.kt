@@ -327,6 +327,7 @@ fun MainScreen(
     var showDebugInformation by remember {
         mutableStateOf(prefsManager.isDebugInformationEnabled())
     }
+    var autoStartAttempted by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showManualEntry by rememberSaveable { mutableStateOf(initialIpAddress.isNotBlank() && initialDevice == null) }
     var showReceiverOptions by rememberSaveable { mutableStateOf(false) }
@@ -692,6 +693,7 @@ fun MainScreen(
                                 pendingReceiverAddresses = setOf(removingAddress)
                                 removeReceiverFromStream(context, removingAddress)
                             } else {
+                                autoStartAttempted = true
                                 stopService(context)
                                 pendingReceiverAddresses = emptySet()
                                 isConnected = false
@@ -863,13 +865,12 @@ fun MainScreen(
     }
 
     // TV prototype: start once when a remembered receiver is verified or reachable.
-    var autoStartAttempted by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(receiverReachability, ipAddress, isConnected, isConnecting) {
         if (!autoStartAttempted && !isConnected && !isConnecting &&
             initialIpAddress.isNotBlank() && ipAddress == initialIpAddress &&
             (receiverReachability == ReceiverReachability.VERIFIED ||
                 receiverReachability == ReceiverReachability.REACHABLE)) {
-            delay(1000)
+            delay(2000)
             autoStartAttempted = true
             isConnecting = true
             if (hasPermission(context, android.Manifest.permission.RECORD_AUDIO)) {
@@ -1622,7 +1623,8 @@ fun MainScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = {
-                            stopService(context)
+                            autoStartAttempted = true
+                                stopService(context)
                             pendingReceiverAddresses = emptySet()
                             isConnected = false
                         },
