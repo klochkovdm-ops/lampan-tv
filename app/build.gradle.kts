@@ -36,8 +36,8 @@ android {
         applicationId = "com.egron.lampan.tv"
         minSdk = 29
         targetSdk = 36
-        versionCode = 36
-        versionName = "0.6.4-tv-test10"
+        versionCode = 37
+        versionName = "0.6.4-tv-test11"
         buildConfigField(
             "String",
             "SOURCE_REVISION_TIME_UTC",
