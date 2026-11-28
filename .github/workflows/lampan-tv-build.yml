@@ -4,7 +4,7 @@ on:
     branches: [lampan-tv-auto]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,3 +25,10 @@ jobs:
           name: lampan-tv-apk
           path: app/build/outputs/apk/standard/debug/*.apk
           if-no-files-found: error
+      - name: Publish latest APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/standard/debug/*.apk Lampan-TV.apk
+          gh release view lampan-tv-latest >/dev/null 2>&1 || gh release create lampan-tv-latest --target "$GITHUB_SHA" --title "Lampan TV" --notes "Latest TV test build" --prerelease
+          gh release upload lampan-tv-latest Lampan-TV.apk --clobber
