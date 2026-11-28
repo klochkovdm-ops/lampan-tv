@@ -61,7 +61,8 @@ class AudioCaptureService : Service() {
         PhoneMediaMute(AndroidMediaMuteOutput(getSystemService(AudioManager::class.java)))
     }
 
-    private var screenWasOff = false
+    @Volatile private var screenWasOff = false
+    @Volatile private var wakeVolumeGuardUntil = 0L
     @Volatile private var reconnecting = false
     private var wakeJob: Job? = null
     private var lastMediaIndex = -1
@@ -72,7 +73,7 @@ class AudioCaptureService : Service() {
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
             val previous = lastMediaIndex
             lastMediaIndex = index
-            if (captureStarted && !reconnecting && previous >= 0 && previous != index) {
+            if (captureStarted && !screenWasOff && !reconnecting && android.os.SystemClock.elapsedRealtime() >= wakeVolumeGuardUntil && previous >= 0 && previous != index) {
                 val delta = ((index - previous) * 100f / max).roundToInt()
                 scope.launch {
                     receiverChangeMutex.withLock {
@@ -86,9 +87,13 @@ class AudioCaptureService : Service() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> screenWasOff = true
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenWasOff = true
+                    wakeVolumeGuardUntil = Long.MAX_VALUE
+                }
                 Intent.ACTION_SCREEN_ON -> if (screenWasOff) {
                     screenWasOff = false
+                    wakeVolumeGuardUntil = android.os.SystemClock.elapsedRealtime() + 15000
                     wakeJob?.cancel()
                     wakeJob = scope.launch {
                         delay(1500)
@@ -116,6 +121,7 @@ class AudioCaptureService : Service() {
         val old = receiverSessionSnapshot()
         if (old.isEmpty()) return@withLock
         reconnecting = true
+        val savedLevels = synchronized(receiverSessionLock) { speakerVolumes.levels.toMap() }
         try {
             old.forEach { runCatching { it.stop() } }
             repeat(3) { attempt ->
@@ -124,7 +130,11 @@ class AudioCaptureService : Service() {
                     session.target.address to createReceiverSession(session.target, AirPlay2CredentialStore(this), old.size > 1)
                 }
                 try {
-                    fresh.values.forEach { it.connect(volumeFor(it.target.address), synchronizeImmediately = false) }
+                    fresh.values.forEach { session ->
+                        val level = (savedLevels[session.target.address] ?: 20).coerceIn(0, 100) / 100f
+                        session.connect(level, synchronizeImmediately = false)
+                        session.setVolume(level)
+                    }
                     val installed = synchronized(receiverSessionLock) {
                         if (audioCapture !== capture || !captureStarted) false
                         else {
@@ -150,6 +160,7 @@ class AudioCaptureService : Service() {
                 }
             }
         } finally {
+            wakeVolumeGuardUntil = android.os.SystemClock.elapsedRealtime() + 1500
             reconnecting = false
         }
     }
