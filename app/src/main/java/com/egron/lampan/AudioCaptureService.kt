@@ -403,7 +403,7 @@ class AudioCaptureService : Service() {
                 synchronized(receiverSessionLock) {
                     if (reconnecting) return@synchronized
                     val timeline = groupTimeline ?: GroupTimeline(
-                        networkClock.unixNanos() + GROUP_START_DELAY_MS * 1_000_000L,
+                        networkClock.unixNanos() + getSharedPreferences("tv_latency", MODE_PRIVATE).getInt("lead_ms", 250).coerceIn(40, 250) * 1_000_000L,
                     ).also { timeline ->
                         groupTimeline = timeline
                         receiverSessions.forEach { (address, session) ->
