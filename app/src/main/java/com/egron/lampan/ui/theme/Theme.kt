@@ -35,12 +35,12 @@ private val LampanDarkColors = darkColorScheme(
     onPrimaryContainer = Color(0xFFC8F4EE),
     secondary = Color(0xFF7FB3FF),
     onSecondary = Color(0xFF0D2344),
-    background = Color(0xFF101413),
-    onBackground = Color(0xFFE4E1DC),
-    surface = Color(0xFF141A18),
+    background = Color(0xFF101218),
+    onBackground = Color(0xFFF4F6FA),
+    surface = Color(0xFF1C2029),
     onSurface = Color(0xFFE4E1DC),
-    surfaceVariant = Color(0xFF2A3532),
-    onSurfaceVariant = Color(0xFFB3C0BA),
+    surfaceVariant = Color(0xFF303744),
+    onSurfaceVariant = Color(0xFFCCD3DF),
     outlineVariant = Color(0xFF3D4B46),
     outline = Color(0xFF75867E)
 )
@@ -49,32 +49,32 @@ private val LampanTypography = Typography(
     headlineLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 28.sp,
+        fontSize = 34.sp,
         letterSpacing = 0.2.sp
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
+        fontSize = 28.sp,
         letterSpacing = 0.2.sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
+        fontSize = 24.sp,
         letterSpacing = 0.1.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 16.sp
+        fontSize = 19.sp
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 13.sp
+        fontSize = 16.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.Monospace,
-        fontSize = 12.sp
+        fontSize = 15.sp
     )
 )
 
