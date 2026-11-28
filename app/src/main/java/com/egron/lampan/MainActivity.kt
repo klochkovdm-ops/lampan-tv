@@ -634,8 +634,8 @@ fun MainScreen(
     if (errorMessage != null) {
         AlertDialog(
             onDismissRequest = { errorMessage = null },
-            title = { Text("Error") },
-            text = { Text(errorMessage ?: "Unknown error") },
+            title = { Text("Ошибка") },
+            text = { Text(errorMessage ?: "Неизвестная ошибка") },
             confirmButton = {
                 TextButton(onClick = { errorMessage = null }) {
                     Text("OK")
@@ -670,12 +670,12 @@ fun MainScreen(
                         appendLog("[AP2] Saved AirPlay 2 access removed from this phone")
                     },
                 ) {
-                    Text("Forget")
+                    Text("Забыть")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmForgetAirPlay2Pairing = false }) {
-                    Text("Cancel")
+                    Text("Отмена")
                 }
             },
         )
@@ -757,14 +757,14 @@ fun MainScreen(
                         if (isConnected && removingActiveReceiver) {
                             "Disconnect and remove"
                         } else {
-                            "Remove"
+                            "Удалить"
                         },
                     )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { receiverPendingRemoval = null }) {
-                    Text("Cancel")
+                    Text("Отмена")
                 }
             },
         )
@@ -861,7 +861,7 @@ fun MainScreen(
             isConnecting = false
         } else {
             isConnecting = false
-            Toast.makeText(context, "MediaProjection denied", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Захват звука не разрешен", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -906,7 +906,7 @@ fun MainScreen(
         if (isGranted) {
             isScanning = true
         } else {
-            Toast.makeText(context, "Nearby Devices permission required", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Требуется доступ к ближайшим устройствам", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -967,7 +967,7 @@ fun MainScreen(
             .background(backgroundBrush)
             .safeDrawingPadding()
             .imePadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 36.dp, vertical = 20.dp)
     ) {
         if (showSettings) {
             SettingsScreen(
@@ -1019,13 +1019,13 @@ fun MainScreen(
             ) {
             HeaderCard(
                 title = "Lampan",
-                subtitle = "Your audio. Any room.",
+                subtitle = "Звук телевизора по Wi-Fi",
                 isConnected = isConnected,
                 currentSsid = currentSsid,
                 onOpenSettings = { showSettings = true },
             )
 
-            SectionCard(title = if (isAddingDevice || knownDevices.isEmpty()) "Find a speaker" else "Choose speakers") {
+            SectionCard(title = if (isAddingDevice || knownDevices.isEmpty()) "Поиск колонки" else "Выбор колонок") {
                 if (knownDevices.isNotEmpty() && !isAddingDevice) {
                     Text(
                         text = "Select one or more to play together.",
@@ -1131,7 +1131,7 @@ fun MainScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Connect over Wi-Fi", style = MaterialTheme.typography.titleSmall)
+                        Text("Подключение по Wi-Fi", style = MaterialTheme.typography.titleSmall)
                         if (addDeviceReturnState != null) {
                             TextButton(
                                 onClick = {
@@ -1149,7 +1149,7 @@ fun MainScreen(
                                     focusManager.clearFocus()
                                 },
                             ) {
-                                Text("Cancel")
+                                Text("Отмена")
                             }
                         }
                     }
@@ -1164,7 +1164,7 @@ fun MainScreen(
                         onClick = findReceivers,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {
-                        Text(if (isScanning) "Stop search" else "Find speakers")
+                        Text(if (isScanning) "Остановить поиск" else "Найти колонки")
                     }
                     if (isScanning) {
                         Row(
@@ -1173,7 +1173,7 @@ fun MainScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Text("Looking for AirPlay speakers…", style = MaterialTheme.typography.bodySmall)
+                            Text("Поиск колонок AirPlay…", style = MaterialTheme.typography.bodySmall)
                         }
                         Text(
                             "Nothing showing up? Check that your speaker is on and AirPlay is enabled.",
@@ -1249,13 +1249,13 @@ fun MainScreen(
                     }
 
                     if (hasSearched && !isScanning && discoveredDevices.isEmpty()) {
-                        Text("No speakers found", style = MaterialTheme.typography.titleSmall)
-                        Text("Check your speaker’s Wi-Fi and AirPlay settings, then search again or enter its address below.",
+                        Text("Колонки не найдены", style = MaterialTheme.typography.titleSmall)
+                        Text("Проверьте Wi-Fi и AirPlay колонки, затем повторите поиск или введите адрес.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = { showManualEntry = !showManualEntry }) {
-                        Text(if (showManualEntry) "Hide manual setup" else "Enter address manually")
+                        Text(if (showManualEntry) "Скрыть ручную настройку" else "Ввести адрес вручную")
                     }
                     if (showManualEntry) {
                         OutlinedTextField(
@@ -1276,9 +1276,9 @@ fun MainScreen(
                                 }
                                 updateIpAddress(it)
                             },
-                            label = { Text("IP address and port") },
+                            label = { Text("IP-адрес и порт") },
                             placeholder = { Text("192.168.1.20:7000") },
-                            supportingText = { Text("Find the address in your speaker’s network settings.") },
+                            supportingText = { Text("Адрес указан в сетевых настройках колонки.") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
@@ -1303,9 +1303,9 @@ fun MainScreen(
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
                     val reachabilityText = when (receiverReachability) {
-                        ReceiverReachability.CHECKING -> "Checking connection…"
-                        ReceiverReachability.VERIFIED -> "Ready to stream"
-                        ReceiverReachability.REACHABLE -> "Ready to stream"
+                        ReceiverReachability.CHECKING -> "Проверка подключения…"
+                        ReceiverReachability.VERIFIED -> "Готово к трансляции"
+                        ReceiverReachability.REACHABLE -> "Готово к трансляции"
                         ReceiverReachability.DIFFERENT_RECEIVER -> if (
                             activeReceiverAddresses.size > 1
                         ) {
@@ -1318,7 +1318,7 @@ fun MainScreen(
                         ) {
                             "A selected AirPlay receiver is unavailable"
                         } else {
-                            "Speaker unavailable · check its Wi-Fi"
+                            "Колонка недоступна. Проверьте Wi-Fi"
                         }
                         ReceiverReachability.NONE -> ""
                     }
@@ -1346,7 +1346,7 @@ fun MainScreen(
                         text = if (selectedReceiverAddresses.size > 1) {
                             "${selectedReceiverAddresses.size} speakers selected · group playback is experimental."
                         } else {
-                            "Play on ${selectedDevice?.name}"
+                            "Колонка: ${selectedDevice?.name}"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -1354,7 +1354,7 @@ fun MainScreen(
                         Text("${selectedDevice?.ip} · ${selectedDevice?.protocolLabel}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { showReceiverOptions = false }) { Text("Hide connection options") }
+                        TextButton(onClick = { showReceiverOptions = false }) { Text("Скрыть параметры подключения") }
                     }
                     val selectableDevice = selectedDevice
                     if (
@@ -1364,7 +1364,7 @@ fun MainScreen(
                     ) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Streaming protocol",
+                            text = "Протокол трансляции",
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Row(
@@ -1416,7 +1416,7 @@ fun MainScreen(
                         )
                     }
                 } else if (showManualEntry && (isAddingDevice || knownDevices.isEmpty())) {
-                    Text("Connection type", style = MaterialTheme.typography.titleSmall)
+                    Text("Тип подключения", style = MaterialTheme.typography.titleSmall)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1478,7 +1478,7 @@ fun MainScreen(
                                         airPlay2PasswordDrafts + (receiver to password)
                                 }
                             },
-                            label = { Text("AirPlay password or setup code") },
+                            label = { Text("Пароль или код AirPlay") },
                             supportingText = {
                                 Text(
                                     "Optional. Lampan first tries the standard passwordless " +
@@ -1520,7 +1520,7 @@ fun MainScreen(
                             onClick = {
                                 val (host, port) = parseIpAndPort(ipAddress)
                                 if (host.isEmpty()) {
-                                    errorMessage = "Enter a receiver IP address first"
+                                    errorMessage = "Введите IP-адрес колонки"
                                 } else {
                                     isConnecting = true
                                     uiScope.launch {
@@ -1540,7 +1540,7 @@ fun MainScreen(
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !isConnecting,
                         ) {
-                            Text("Show code on speaker or TV")
+                            Text("Показать код на колонке или ТВ")
                         }
                     } else if (
                         needsPassword &&
@@ -1550,7 +1550,7 @@ fun MainScreen(
                             onClick = { confirmForgetAirPlay2Pairing = true },
                             enabled = !isConnecting,
                         ) {
-                            Text("Forget Saved AirPlay 2 Access")
+                            Text("Удалить сохраненный доступ AirPlay 2")
                         }
                     }
                 }
@@ -1578,7 +1578,7 @@ fun MainScreen(
                             }
                             when {
                                 host.isEmpty() -> {
-                                    errorMessage = "Enter a receiver IP address first"
+                                    errorMessage = "Введите IP-адрес колонки"
                                 }
                                 receiverReachability == ReceiverReachability.DIFFERENT_RECEIVER -> {
                                     errorMessage =
@@ -1622,11 +1622,11 @@ fun MainScreen(
                     ) {
                         Text(
                             when {
-                                isConnecting -> "Connecting…"
-                                receiverReachability == ReceiverReachability.UNREACHABLE -> "Retry connection"
+                                isConnecting -> "Подключение…"
+                                receiverReachability == ReceiverReachability.UNREACHABLE -> "Повторить подключение"
                                 selectedReceiverAddresses.size > 1 ->
-                                    "Stream to ${selectedReceiverAddresses.size} speakers"
-                                else -> "Start streaming"
+                                    "Трансляция на ${selectedReceiverAddresses.size} колонок"
+                                else -> "Начать трансляцию"
                             },
                         )
                     }
@@ -1634,7 +1634,7 @@ fun MainScreen(
 
                 if (!isAddingDevice && knownDevices.isNotEmpty()) {
                     TextButton(onClick = findReceivers, modifier = Modifier.fillMaxWidth()) {
-                        Text("Add speaker")
+                        Text("Добавить колонку")
                     }
                 }
 
@@ -1652,19 +1652,19 @@ fun MainScreen(
                             containerColor = MaterialTheme.colorScheme.secondary
                         )
                     ) {
-                        Text("Stop streaming")
+                        Text("Остановить трансляцию")
                     }
                 }
             }
 
             if (knownDevices.isEmpty() && !showManualEntry && !isScanning) {
                 Column(modifier = Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Your music, out loud", style = MaterialTheme.typography.titleMedium)
-                    Text("Connect a speaker, allow Android to share audio, then play music or a podcast in another app.",
+                    Text("Звук через колонку", style = MaterialTheme.typography.titleMedium)
+                    Text("Подключите колонку, разрешите захват звука и запустите воспроизведение.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Some apps restrict audio sharing. A short playback delay is normal.",
+                    Text("Некоторые приложения ограничивают захват звука. Возможна небольшая задержка.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -1752,7 +1752,7 @@ fun MainScreen(
                 )
             }
 
-            if (showDebugInformation) SectionCard(title = "Logs") {
+            if (showDebugInformation) SectionCard(title = "Журнал") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1768,10 +1768,10 @@ fun MainScreen(
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val clip = ClipData.newPlainText("Lampan Logs", statusLogs.joinToString("\n"))
                             clipboard.setPrimaryClip(clip)
-                            Toast.makeText(context, "Logs copied to clipboard", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Журнал скопирован", Toast.LENGTH_SHORT).show()
                         }
                     ) {
-                        Text("Copy")
+                        Text("Копировать")
                     }
                 }
 
@@ -1831,13 +1831,13 @@ private fun SettingsScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         painter = painterResource(R.drawable.ic_arrow_back),
-                        contentDescription = "Back",
+                        contentDescription = "Назад",
                     )
                 }
                 Column(modifier = Modifier.padding(start = 4.dp)) {
-                    Text("Settings", style = MaterialTheme.typography.headlineSmall)
+                    Text("Настройки", style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        "Configure Lampan",
+                        "Параметры Lampan TV",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1846,9 +1846,9 @@ private fun SettingsScreen(
         }
 
         if (BuildConfig.NOW_PLAYING_ENABLED) {
-            SectionCard(title = "Now playing") {
+            SectionCard(title = "Сейчас играет") {
                 SettingsSwitchRow(
-                    title = "Send now-playing information",
+                    title = "Передавать сведения о воспроизведении",
                     description = "Share titles, artists, progress, and available cover art " +
                         "with AirPlay 2 receivers.",
                     checked = nowPlayingInformationEnabled,
@@ -1876,16 +1876,16 @@ private fun SettingsScreen(
                     onClick = onManageNowPlayingAccess,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Manage Notification Access")
+                    Text("Доступ к уведомлениям")
                 }
             }
         }
 
-        SectionCard(title = "TV audio latency") {
+        SectionCard(title = "Задержка звука ТВ") {
             val latencyPrefs = LocalContext.current.getSharedPreferences("tv_latency", Context.MODE_PRIVATE)
             var leadMs by remember { mutableStateOf(latencyPrefs.getInt("lead_ms", 250)) }
-            Text("Experimental playback lead. Stop and restart streaming after changing.")
-            listOf(250 to "Stable", 150 to "Low", 75 to "Minimum", 40 to "Experimental").forEach { (ms, name) ->
+            Text("После изменения остановите и снова запустите трансляцию.")
+            listOf(250 to "Стабильная", 150 to "Низкая", 75 to "Минимальная", 40 to "Экспериментальная").forEach { (ms, name) ->
                 OutlinedButton(
                     onClick = {
                         leadMs = ms
@@ -1893,24 +1893,24 @@ private fun SettingsScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text((if (leadMs == ms) "Selected: " else "") + "$name ($ms ms)")
+                    Text((if (leadMs == ms) "Выбрано: " else "") + "$name ($ms ms)")
                 }
             }
         }
 
-        SectionCard(title = "Streaming") {
+        SectionCard(title = "Трансляция") {
             SettingsSwitchRow(
-                title = "Mute phone while streaming",
-                description = "Restore media sound when streaming stops.",
+                title = "Отключать звук ТВ при трансляции",
+                description = "Восстанавливать звук после остановки трансляции.",
                 checked = mutePhoneMediaEnabled,
                 onCheckedChange = onMutePhoneMediaChanged,
             )
         }
 
-        SectionCard(title = "Appearance") {
+        SectionCard(title = "Оформление") {
             SettingsSwitchRow(
-                title = "Dark theme",
-                description = "Use Lampan's dark colour scheme.",
+                title = "Темная тема",
+                description = "Использовать темное оформление.",
                 checked = isDarkTheme,
                 onCheckedChange = { enabled ->
                     if (enabled != isDarkTheme) onToggleTheme()
@@ -1918,10 +1918,10 @@ private fun SettingsScreen(
             )
         }
 
-        SectionCard(title = "Diagnostics") {
+        SectionCard(title = "Диагностика") {
             SettingsSwitchRow(
-                title = "Show debug information",
-                description = "Display protocol and session logs on the streaming screen.",
+                title = "Показывать журнал диагностики",
+                description = "Показывать журнал на главном экране.",
                 checked = showDebugInformation,
                 onCheckedChange = onShowDebugInformationChanged,
             )
@@ -1929,7 +1929,7 @@ private fun SettingsScreen(
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Play a short sound on this phone to confirm local output is working.",
+                "Проверка локального воспроизведения звука.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1944,33 +1944,23 @@ private fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !phoneMediaMuted,
             ) {
-                Text(if (phoneMediaMuted) "Phone media is muted" else "Play local test sound")
+                Text(if (phoneMediaMuted) "Звук ТВ отключен" else "Воспроизвести тестовый звук")
             }
         }
 
-        SectionCard(title = "Updates") {
-            val updateContext = LocalContext.current
-            OutlinedButton(
-                onClick = {
-                    try {
-                        updateContext.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/klochkovdm-ops/lampan-tv/releases/download/lampan-tv-latest/Lampan-TV.apk")))
-                    } catch (e: android.content.ActivityNotFoundException) {
-                        Toast.makeText(updateContext, "No browser available", Toast.LENGTH_LONG).show()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Download latest update") }
+        SectionCard(title = "Обновление") {
+            TvUpdateControl()
         }
 
-        SectionCard(title = "About") {
-            AboutRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        SectionCard(title = "О приложении") {
+            AboutRow("Версия", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             AboutRow(
-                "Variant",
+                "Вариант",
                 if (BuildConfig.NOW_PLAYING_ENABLED) "Now Playing" else "Standard",
             )
-            AboutRow("Build type", BuildConfig.BUILD_TYPE)
+            AboutRow("Тип сборки", BuildConfig.BUILD_TYPE)
             AboutRow(
-                "Source revision",
+                "Дата сборки",
                 formattedBuildTime(BuildConfig.SOURCE_REVISION_TIME_UTC),
             )
             AboutRow("Package", BuildConfig.APPLICATION_ID)
@@ -2070,7 +2060,7 @@ private fun StatusPill(isConnected: Boolean) {
         shape = MaterialTheme.shapes.small
     ) {
         Text(
-            text = if (isConnected) "Streaming" else "Not streaming",
+            text = if (isConnected) "Трансляция" else "Not streaming",
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             style = MaterialTheme.typography.bodySmall,
             color = textColor
@@ -2093,7 +2083,7 @@ private fun SectionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             content = {
                 if (title != null) {
                     Text(text = title, style = MaterialTheme.typography.titleMedium)
@@ -2117,9 +2107,9 @@ private fun SpeakerTimingCard(
 ) {
     val referenceName = receivers.firstOrNull { it.key == profile.referenceKey }?.name
         ?: receivers.first().name
-    SectionCard(title = "Speaker timing") {
+    SectionCard(title = "Синхронизация колонок") {
         OutlinedButton(onClick = onCalibrate, enabled = isConnected) {
-            Text("Calibrate with phone microphone")
+            Text("Калибровка через микрофон")
         }
         Text(
             text = "Use the receiver you hear latest as the reference, then delay the " +
@@ -2165,7 +2155,7 @@ private fun SpeakerTimingCard(
                     )
                 } else {
                     TextButton(onClick = { onSelectReference(receiver.key) }) {
-                        Text("Set reference")
+                        Text("Выбрать основной")
                     }
                 }
             }
@@ -2177,20 +2167,9 @@ private fun SpeakerTimingCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Slider(
-                        value = delayMs.toFloat(),
-                        onValueChange = { value ->
-                            val stepped = (
-                                value / RECEIVER_DELAY_STEP_MS
-                            ).roundToInt() * RECEIVER_DELAY_STEP_MS
-                            onDelayChange(receiver.key, stepped)
-                        },
-                        onValueChangeFinished = {
-                            onDelayChangeFinished(receiver.key, delayMs)
-                        },
-                        modifier = Modifier.weight(1f).tvFocus(),
-                        valueRange = 0f..MAX_RECEIVER_DELAY_MS.toFloat(),
-                        steps = MAX_RECEIVER_DELAY_MS / RECEIVER_DELAY_STEP_MS - 1,
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { delayMs.toFloat() / MAX_RECEIVER_DELAY_MS },
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         "$delayMs ms",
@@ -2223,7 +2202,7 @@ private fun SpeakerTimingCard(
                         },
                         enabled = delayMs != 0,
                     ) {
-                        Text("Reset")
+                        Text("Сбросить")
                     }
                     TextButton(
                         onClick = {
@@ -2316,7 +2295,7 @@ private fun DeviceRow(
         ) {
             onConfigure?.let { configure ->
                 DropdownMenuItem(
-                    text = { Text("Connection options") },
+                    text = { Text("Параметры подключения") },
                     onClick = {
                         showDeviceMenu = false
                         configure()
@@ -2325,7 +2304,7 @@ private fun DeviceRow(
             }
             onRemove?.let { remove ->
                 DropdownMenuItem(
-                    text = { Text("Remove") },
+                    text = { Text("Удалить") },
                     onClick = {
                         showDeviceMenu = false
                         remove()
@@ -2434,7 +2413,7 @@ private fun parseIpAndPort(rawIp: String): Pair<String, Int> {
     }
 }
 
-private fun Modifier.tvFocus(): Modifier = composed {
+internal fun Modifier.tvFocus(): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     this.onFocusChanged { focused = it.isFocused || it.hasFocus }
