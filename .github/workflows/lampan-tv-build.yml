@@ -19,6 +19,14 @@ jobs:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: false
       - run: sdkmanager "platforms;android-36" "build-tools;37.0.0"
+      - name: Restore persistent signing key
+        env:
+          TV_SIGNING_KEY: ${{ secrets.TV_SIGNING_KEY }}
+        run: |
+          test -n "$TV_SIGNING_KEY" || { echo "Missing TV_SIGNING_KEY secret"; exit 1; }
+          mkdir -p "$HOME/.android"
+          printf '%s' "$TV_SIGNING_KEY" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
       - run: chmod +x gradlew && ./gradlew assembleStandardDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
