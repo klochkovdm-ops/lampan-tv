@@ -55,16 +55,16 @@ internal fun SpeakerVolumeCard(
         color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Volume", style = MaterialTheme.typography.titleMedium)
+            Text("Громкость", style = MaterialTheme.typography.titleMedium)
             if (levels.size == 1) {
                 val address = levels.keys.first()
                 VolumeControl(names[address] ?: address, levels.getValue(address), revision, acknowledgement) {
                     onChange(address, it)
                 }
             } else {
-                VolumeControl("All speakers", groupPercent, revision, acknowledgement) { onChange(null, it) }
-                TextButton(onClick = { expanded = !expanded }) {
-                    Text(if (expanded) "Hide individual speakers" else "Individual speakers")
+                VolumeControl("Все колонки", groupPercent, revision, acknowledgement) { onChange(null, it) }
+                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.tvFocus()) {
+                    Text(if (expanded) "Скрыть отдельные колонки" else "Отдельные колонки")
                 }
                 if (expanded) {
                     levels.forEach { (address, level) ->
@@ -82,88 +82,34 @@ internal fun SpeakerVolumeCard(
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 private fun VolumeControl(name: String, percent: Int, revision: Int, acknowledgement: Long, onCommit: (Int) -> Long) {
     var draft by remember { mutableStateOf(percent) }
-    var dragging by remember { mutableStateOf(false) }
     var pendingRequest by remember { mutableStateOf(0L) }
-    LaunchedEffect(percent, revision) {
-        if (!dragging && acknowledgement >= pendingRequest) draft = percent
+    LaunchedEffect(percent, revision, acknowledgement) {
+        if (acknowledgement >= pendingRequest) draft = percent
     }
-    val latestDraft by rememberUpdatedState(draft)
-    val latestPercent by rememberUpdatedState(percent)
-    val latestCommit by rememberUpdatedState(onCommit)
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val sliderColors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant)
     fun commit(value: Int) {
         draft = value.coerceIn(0, 100)
         pendingRequest = onCommit(draft)
     }
-    Column {
-        Text(name, style = MaterialTheme.typography.bodyMedium)
-        Text(
-            "$draft%",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = { commit(draft - 2) },
-                enabled = draft > 0,
-                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Decrease $name volume" },
-            ) { Text("−", style = MaterialTheme.typography.titleLarge) }
-            Box(Modifier.weight(1f)) {
-                Slider(
-                    value = draft.toFloat(),
-                    onValueChange = { draft = (it / 2).roundToInt() * 2 },
-                    onValueChangeFinished = { pendingRequest = onCommit(draft) },
-                    valueRange = 0f..100f,
-                    steps = 49,
-                    colors = sliderColors,
-                    track = { SliderDefaults.Track(it, colors = sliderColors,
-                        drawStopIndicator = null, drawTick = { _, _ -> }) },
-                    modifier = Modifier.fillMaxWidth()
-                        .semantics { contentDescription = "$name volume" },
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(name, style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = { commit(draft - 5) },
+                modifier = Modifier.tvFocus().sizeIn(minWidth = 72.dp, minHeight = 56.dp),
+                enabled = draft > 0
+            ) { Text("−5") }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("$draft%", style = MaterialTheme.typography.headlineMedium)
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { draft / 100f }, modifier = Modifier.fillMaxWidth()
                 )
-                // This touch layer handles thumb drags only. The standard Slider below
-                // retains its keyboard and accessibility actions. Unclaimed vertical
-                // gestures remain available to the surrounding scroll container.
-                Box(Modifier.matchParentSize().pointerInput(rtl) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val inset = 10.dp.toPx()
-                        val width = (size.width - 2 * inset).coerceAtLeast(1f)
-                        val fraction = latestDraft / 100f
-                        val thumb = inset + width * (if (rtl) 1 - fraction else fraction)
-                        if (abs(down.position.x - thumb) <= 24.dp.toPx()) {
-                            var excess = 0f
-                            val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
-                                change.consume()
-                                excess = over
-                            }
-                            if (drag != null) {
-                                dragging = true
-                                val direction = if (rtl) -1 else 1
-                                var raw = latestDraft + excess * direction / width * 100
-                                draft = ((raw.coerceIn(0f, 100f) / 2).roundToInt() * 2)
-                                val completed = horizontalDrag(drag.id) { change ->
-                                    raw = (raw + change.positionChange().x * direction / width * 100)
-                                        .coerceIn(0f, 100f)
-                                    draft = (raw / 2).roundToInt() * 2
-                                    change.consume()
-                                }
-                                dragging = false
-                                if (completed) pendingRequest = latestCommit(draft)
-                                else draft = latestPercent
-                            }
-                        }
-                    }
-                })
             }
-            IconButton(
-                onClick = { commit(draft + 2) },
-                enabled = draft < 100,
-                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = "Increase $name volume" },
-            ) { Text("+", style = MaterialTheme.typography.titleLarge) }
+            androidx.compose.material3.OutlinedButton(
+                onClick = { commit(draft + 5) },
+                modifier = Modifier.tvFocus().sizeIn(minWidth = 72.dp, minHeight = 56.dp),
+                enabled = draft < 100
+            ) { Text("+5") }
         }
     }
 }
