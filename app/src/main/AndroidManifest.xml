@@ -43,6 +43,11 @@
             </intent-filter>
         </activity>
         
+        <activity android:name=".TvBootActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.egron.lampan.tv.boot"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <receiver android:name=".TvBootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
