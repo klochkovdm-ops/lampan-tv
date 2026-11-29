@@ -711,7 +711,10 @@ class AudioCaptureService : Service() {
         } else {
             ReceiverSession(
                 target = target,
-                airPlay1 = RaopSession(target.host, target.port, sessionLog).also { it.networkClock = networkClock },
+                airPlay1 = RaopSession(target.host, target.port, sessionLog).also {
+                    it.networkClock = networkClock
+                    it.renderLatencyMs = getSharedPreferences("tv_latency", MODE_PRIVATE).getInt("raop_render_ms", 250).coerceIn(250, 2000)
+                },
             )
         }
     }
