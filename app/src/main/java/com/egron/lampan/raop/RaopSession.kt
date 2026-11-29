@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class RaopSession(private var host: String, private val port: Int = 7000, private val logCallback: ((String) -> Unit)? = null) {
+    internal var renderLatencyMs: Int = 250
     private val TAG = "RaopSession"
     private val client = RtspClient(
         host,
@@ -347,7 +348,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
         }
         
         try {
-            val packetBytes = AirPlaySyncPacket.encode(first, rtpTimestamp, ntpTimestamp)
+            val packetBytes = AirPlaySyncPacket.encode(first, rtpTimestamp, ntpTimestamp, renderLatencyMs.coerceIn(250, 2000) * 441 / 10)
             val packet = DatagramPacket(packetBytes, packetBytes.size, serverAddress!!, serverControlPort)
             clientControlSocket?.send(packet)
             // log("Sent Sync Packet (first=$first) to $serverControlPort")
