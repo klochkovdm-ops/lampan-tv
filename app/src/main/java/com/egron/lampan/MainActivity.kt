@@ -1893,6 +1893,23 @@ private fun SettingsScreen(
             }
         }
 
+        SectionCard(title = "Буфер AirPlay 1") {
+            val prefs = LocalContext.current.getSharedPreferences("tv_latency", Context.MODE_PRIVATE)
+            var renderMs by remember { mutableStateOf(prefs.getInt("raop_render_ms", 250)) }
+            Text("Меньше буфер — меньше задержка. При прерываниях увеличьте значение. Перезапустите трансляцию после изменения.")
+            listOf(250, 500, 750, 1000, 1500, 2000).forEach { ms ->
+                OutlinedButton(
+                    onClick = {
+                        renderMs = ms
+                        prefs.edit().putInt("raop_render_ms", ms).apply()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text((if (renderMs == ms) "Выбрано: " else "") + "$ms мс")
+                }
+            }
+        }
+
         SectionCard(title = "Задержка звука ТВ") {
             val latencyPrefs = LocalContext.current.getSharedPreferences("tv_latency", Context.MODE_PRIVATE)
             var leadMs by remember { mutableStateOf(latencyPrefs.getInt("lead_ms", 250)) }
