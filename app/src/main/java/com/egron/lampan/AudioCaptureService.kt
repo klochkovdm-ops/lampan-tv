@@ -197,9 +197,12 @@ class AudioCaptureService : Service() {
         mainHandler.removeCallbacks(volumePoll)
         unregisterReceiver(screenReceiver)
         wakeJob?.cancel()
+        audioSettingsJob?.cancel()
         stopCapture()
         super.onDestroy()
     }
+
+    private var audioSettingsJob: Job? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -251,7 +254,17 @@ class AudioCaptureService : Service() {
                     )
                 }
             }
+            "APPLY_AUDIO_SETTINGS" -> {
+                if (captureStarted) {
+                    audioSettingsJob?.cancel()
+                    audioSettingsJob = scope.launch {
+                        delay(1500)
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { reconnectAfterWake() }
+                    }
+                } else if (!hasActiveStream()) stopSelf(startId)
+            }
             "STOP" -> {
+                audioSettingsJob?.cancel()
                 stopCapture()
                 stopSelf()
             }
