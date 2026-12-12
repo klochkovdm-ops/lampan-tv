@@ -354,7 +354,7 @@ fun MainScreen(
     }
     var autoStartAttempted by rememberSaveable { mutableStateOf(false) }
     var bootHomeSent by rememberSaveable { mutableStateOf(false) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var tvPage by rememberSaveable { mutableStateOf(0) }
     var showManualEntry by rememberSaveable { mutableStateOf(initialIpAddress.isNotBlank() && initialDevice == null) }
     var showReceiverOptions by rememberSaveable { mutableStateOf(false) }
     var nowPlayingInformationEnabled by remember {
@@ -969,8 +969,8 @@ fun MainScreen(
         )
     )
 
-    BackHandler(enabled = showSettings) {
-        showSettings = false
+    BackHandler(enabled = tvPage != 0) {
+        tvPage = 0
     }
 
     Box(
@@ -981,8 +981,18 @@ fun MainScreen(
             .imePadding()
             .padding(horizontal = 36.dp, vertical = 20.dp)
     ) {
-        if (showSettings) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Lampan TV", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            listOf("Главная", "Устройства", "Звук", "Настройки").forEachIndexed { index, label ->
+                if (tvPage == index) Button(onClick = { tvPage = index }) { Text(label) }
+                else OutlinedButton(onClick = { tvPage = index }) { Text(label) }
+            }
+        }
+        Box(Modifier.weight(1f)) {
+        if (tvPage >= 2) {
             SettingsScreen(
+                audioOnly = tvPage == 2,
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
                 showDebugInformation = showDebugInformation,
@@ -1020,7 +1030,7 @@ fun MainScreen(
                         Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
                     )
                 },
-                onBack = { showSettings = false },
+                onBack = { tvPage = 0 },
             )
         } else {
             Column(
@@ -1029,14 +1039,29 @@ fun MainScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-            HeaderCard(
-                title = "Lampan",
-                subtitle = "Звук телевизора по Wi-Fi",
-                isConnected = isConnected,
-                currentSsid = currentSsid,
-                onOpenSettings = { showSettings = true },
-            )
+            if (tvPage == 0) {
+                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
+                    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surface))).padding(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                        Box(Modifier.size(110.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
+                            Text("◖)))", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(selectedDevice?.name ?: "Акустика телевизора", style = MaterialTheme.typography.headlineLarge)
+                            StatusPill(isConnected)
+                            Text(if (receiverProtocol == AirPlayProtocol.AIRPLAY_1) "AirPlay 1 · ALAC · 16 бит · 44,1 кГц" else "AirPlay 2", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (isConnected) OutlinedButton(onClick = {
+                    autoStartAttempted = true
+                    stopService(context)
+                    pendingReceiverAddresses = emptySet()
+                    isConnected = false
+                }, modifier = Modifier.fillMaxWidth()) { Text("Отключить трансляцию") }
+                else Button(onClick = { tvPage = 1 }, modifier = Modifier.fillMaxWidth()) { Text("Выбрать и подключить колонку") }
+            }
 
+            if (tvPage == 1) {
             SectionCard(title = if (isAddingDevice || knownDevices.isEmpty()) "Поиск колонки" else "Выбор колонок") {
                 if (knownDevices.isNotEmpty() && !isAddingDevice) {
                     Text(
@@ -1682,7 +1707,8 @@ fun MainScreen(
                 }
             }
 
-            if (isConnected && receiverVolumes.isNotEmpty()) {
+            }
+            if (tvPage == 0 && isConnected && receiverVolumes.isNotEmpty()) {
                 SpeakerVolumeCard(
                     groupPercent = (volume * 100).roundToInt(),
                     levels = receiverVolumes,
@@ -1705,7 +1731,7 @@ fun MainScreen(
                 )
             }
 
-            if (groupTimingReceivers.size > 1 && groupSyncProfile != null) {
+            if (tvPage == 1 && groupTimingReceivers.size > 1 && groupSyncProfile != null) {
                 val profile = requireNotNull(groupSyncProfile)
                 if (showCalibration && isConnected) {
                     CalibrationDialog(
@@ -1764,7 +1790,7 @@ fun MainScreen(
                 )
             }
 
-            if (showDebugInformation) SectionCard(title = "Журнал") {
+            if (tvPage == 1 && showDebugInformation) SectionCard(title = "Журнал") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1811,11 +1837,14 @@ fun MainScreen(
 
             }
         }
+        }
+        }
     }
 }
 
 @Composable
 private fun SettingsScreen(
+    audioOnly: Boolean,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     showDebugInformation: Boolean,
@@ -1835,7 +1864,7 @@ private fun SettingsScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SectionCard {
+        if (!audioOnly) SectionCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1857,7 +1886,7 @@ private fun SettingsScreen(
             }
         }
 
-        if (BuildConfig.NOW_PLAYING_ENABLED) {
+        if (!audioOnly && BuildConfig.NOW_PLAYING_ENABLED) {
             SectionCard(title = "Сейчас играет") {
                 SettingsSwitchRow(
                     title = "Передавать сведения о воспроизведении",
@@ -1893,6 +1922,7 @@ private fun SettingsScreen(
             }
         }
 
+        if (audioOnly) {
         SectionCard(title = "Буфер AirPlay 1") {
             val prefs = LocalContext.current.getSharedPreferences("tv_latency", Context.MODE_PRIVATE)
             var renderMs by remember { mutableStateOf(prefs.getInt("raop_render_ms", 250)) }
@@ -1927,6 +1957,8 @@ private fun SettingsScreen(
             }
         }
 
+        }
+        if (!audioOnly) {
         SectionCard(title = "Трансляция") {
             SettingsSwitchRow(
                 title = "Отключать звук ТВ при трансляции",
@@ -1993,6 +2025,7 @@ private fun SettingsScreen(
                 formattedBuildTime(BuildConfig.SOURCE_REVISION_TIME_UTC),
             )
             AboutRow("Package", BuildConfig.APPLICATION_ID)
+        }
         }
     }
 }
@@ -2074,7 +2107,7 @@ private fun HeaderCard(
 @Composable
 private fun StatusPill(isConnected: Boolean) {
     val color = if (isConnected) {
-        MaterialTheme.colorScheme.primary
+        Color(0xFF176638)
     } else {
         MaterialTheme.colorScheme.surfaceVariant
     }
@@ -2089,7 +2122,7 @@ private fun StatusPill(isConnected: Boolean) {
         shape = MaterialTheme.shapes.small
     ) {
         Text(
-            text = if (isConnected) "Трансляция" else "Not streaming",
+            text = if (isConnected) "Подключено" else "Не подключено",
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             style = MaterialTheme.typography.bodySmall,
             color = textColor
@@ -2103,7 +2136,7 @@ private fun SectionCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(24.dp),
         tonalElevation = 0.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
         color = MaterialTheme.colorScheme.surface
@@ -2446,7 +2479,7 @@ internal fun Modifier.tvFocus(): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     this.onFocusChanged { focused = it.isFocused || it.hasFocus }
-        .border(3.dp, if (focused) Color(0xFF42DFFF) else Color.Transparent, shape)
+        .border(3.dp, if (focused) Color(0xFF409CFF) else Color.Transparent, shape)
 }
 
 @Composable
