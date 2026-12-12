@@ -127,6 +127,7 @@ class AudioCaptureService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        bridgeService=this
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
@@ -192,6 +193,7 @@ class AudioCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if(bridgeService===this)bridgeService=null
         mainHandler.removeCallbacks(volumePoll)
         unregisterReceiver(screenReceiver)
         wakeJob?.cancel()
@@ -1004,7 +1006,52 @@ class AudioCaptureService : Service() {
         }
     }
 
+    // In-process bridge to the launcher. No audio data, addresses or credentials leave Lampan.
+    private fun controlSnapshot():android.os.Bundle = synchronized(receiverSessionLock){
+        android.os.Bundle().apply{
+            putInt("version",1)
+            putBoolean("active",captureStarted&&receiverSessions.isNotEmpty())
+            putBoolean("busy",reconnecting||calibration!=null||!captureStarted&&receiverSessions.isNotEmpty())
+            putInt("volume",speakerVolumes.group.coerceIn(0,100))
+            putStringArrayList("receivers",ArrayList(receiverSessions.values.map{it.target.name}))
+            putString("protocol",receiverSessions.values.map{if(it.usesAirPlay2)"AirPlay 2" else "AirPlay 1"}.distinct().joinToString(" / "))
+        }
+    }
+    private fun bridgeAdjust(delta:Int):Boolean{
+        if(delta !in listOf(-5,5)||!captureStarted||!canForwardSystemVolume())return false
+        mainHandler.post{
+            if(bridgeService!==this||!captureStarted||!canForwardSystemVolume())return@post
+            val previous=volumeCommandJob
+            volumeCommandJob=scope.launch{
+                previous?.join()
+                receiverChangeMutex.withLock{
+                    if(captureStarted&&canForwardSystemVolume()&&synchronized(receiverSessionLock){calibration==null}){
+                        val next=synchronized(receiverSessionLock){(speakerVolumes.group+delta).coerceIn(0,100)}
+                        setVolumes(null,next,0)
+                        syncSystemVolume((currentVolume*100).roundToInt())
+                    }
+                }
+            }
+        }
+        return true
+    }
+    private fun bridgeStop():Boolean{
+        if(!captureStarted||reconnecting)return false
+        mainHandler.post{
+            if(bridgeService===this&&captureStarted&&!reconnecting&&synchronized(receiverSessionLock){calibration==null}){
+                stopCapture()
+                stopSelf()
+            }
+        }
+        return true
+    }
     companion object {
+        @Volatile private var bridgeService:AudioCaptureService?=null
+        internal fun launcherState():android.os.Bundle = bridgeService?.controlSnapshot()?:android.os.Bundle().apply{
+            putInt("version",1);putBoolean("active",false);putBoolean("busy",false)
+        }
+        internal fun launcherAdjust(delta:Int):Boolean=bridgeService?.bridgeAdjust(delta)?:false
+        internal fun launcherStop():Boolean=bridgeService?.bridgeStop()?:false
         const val ACTION_RECEIVER_STATE = "com.egron.lampan.RECEIVER_STATE"
         const val ACTION_QUERY_STATE = "com.egron.lampan.QUERY_STREAM_STATE"
         const val ACTION_REFRESH_NOW_PLAYING = "com.egron.lampan.REFRESH_NOW_PLAYING"
