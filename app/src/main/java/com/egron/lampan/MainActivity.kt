@@ -982,7 +982,7 @@ fun MainScreen(
             .padding(horizontal = 36.dp, vertical = 20.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(28.dp)).padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Lampan TV", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             listOf("Главная", "Устройства", "Звук", "Настройки").forEachIndexed { index, label ->
                 if (tvPage == index) Button(onClick = { tvPage = index }) { Text(label) }
@@ -993,6 +993,7 @@ fun MainScreen(
         if (tvPage >= 2) {
             SettingsScreen(
                 audioOnly = tvPage == 2,
+                streaming = isConnected,
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
                 showDebugInformation = showDebugInformation,
@@ -1043,7 +1044,11 @@ fun MainScreen(
                 Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
                     Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surface))).padding(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                         Box(Modifier.size(110.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
-                            Text("◖)))", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.size(78.dp).background(Brush.verticalGradient(listOf(Color(0xFF626873), Color(0xFF242830))), RoundedCornerShape(18.dp)).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Box(Modifier.size(28.dp).background(Color(0xFF171A20), RoundedCornerShape(14.dp)))
+                                Spacer(Modifier.height(5.dp))
+                                Box(Modifier.size(18.dp).background(Color(0xFF171A20), RoundedCornerShape(9.dp)))
+                            }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(selectedDevice?.name ?: "Акустика телевизора", style = MaterialTheme.typography.headlineLarge)
@@ -1845,6 +1850,7 @@ fun MainScreen(
 @Composable
 private fun SettingsScreen(
     audioOnly: Boolean,
+    streaming: Boolean,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     showDebugInformation: Boolean,
@@ -1923,40 +1929,53 @@ private fun SettingsScreen(
         }
 
         if (audioOnly) {
-        SectionCard(title = "Буфер AirPlay 1") {
-            val prefs = LocalContext.current.getSharedPreferences("tv_latency", Context.MODE_PRIVATE)
+            val context = LocalContext.current
+            val prefs = context.getSharedPreferences("tv_latency", Context.MODE_PRIVATE)
             var renderMs by remember { mutableStateOf(prefs.getInt("raop_render_ms", 250)) }
-            Text("Меньше буфер — меньше задержка. При прерываниях увеличьте значение. Перезапустите трансляцию после изменения.")
-            listOf(250, 500, 750, 1000, 1500, 2000).forEach { ms ->
-                OutlinedButton(
-                    onClick = {
-                        renderMs = ms
-                        prefs.edit().putInt("raop_render_ms", ms).apply()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text((if (renderMs == ms) "Выбрано: " else "") + "$ms мс")
+            var leadMs by remember { mutableStateOf(prefs.getInt("lead_ms", 250)) }
+            val apply: (Int, Int) -> Unit = { render, lead ->
+                renderMs = render
+                leadMs = lead
+                prefs.edit().putInt("raop_render_ms", render).putInt("lead_ms", lead).apply()
+                if (streaming) context.startService(Intent(context, AudioCaptureService::class.java).apply { action = "APPLY_AUDIO_SETTINGS" })
+            }
+            SectionCard {
+                Text("Звук", style = MaterialTheme.typography.headlineLarge)
+                Text("Настройте баланс задержки и устойчивости", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    repeat(48) { index ->
+                        Box(Modifier.weight(1f).height((8 + (index * 17 % 36)).dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f + (index % 5) * 0.12f), RoundedCornerShape(5.dp)))
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    listOf(Triple("Кино", 250, 40), Triple("Музыка", 2000, 250)).forEach { (label, render, lead) ->
+                        if (renderMs == render && leadMs == lead) Button(onClick = { apply(render, lead) }, modifier = Modifier.weight(1f)) { Text(label) }
+                        else OutlinedButton(onClick = { apply(render, lead) }, modifier = Modifier.weight(1f)) { Text(label) }
+                    }
+                    Text("Свой профиль", modifier = Modifier.weight(1f).padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        }
-
-        SectionCard(title = "Задержка звука ТВ") {
-            val latencyPrefs = LocalContext.current.getSharedPreferences("tv_latency", Context.MODE_PRIVATE)
-            var leadMs by remember { mutableStateOf(latencyPrefs.getInt("lead_ms", 250)) }
-            Text("После изменения остановите и снова запустите трансляцию.")
-            listOf(250 to "Стабильная", 150 to "Низкая", 75 to "Минимальная", 40 to "Экспериментальная").forEach { (ms, name) ->
-                OutlinedButton(
-                    onClick = {
-                        leadMs = ms
-                        latencyPrefs.edit().putInt("lead_ms", ms).apply()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text((if (leadMs == ms) "Выбрано: " else "") + "$name ($ms ms)")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f)) {
+                    SectionCard(title = "Буфер AirPlay 1") {
+                        Text("$renderMs мс", style = MaterialTheme.typography.headlineLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedButton(onClick = { apply((renderMs - 250).coerceAtLeast(250), leadMs) }, enabled = renderMs > 250) { Text("−") }
+                            OutlinedButton(onClick = { apply((renderMs + 250).coerceAtMost(2000), leadMs) }, enabled = renderMs < 2000) { Text("+") }
+                        }
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    SectionCard(title = "Синхронизация") {
+                        Text("$leadMs мс", style = MaterialTheme.typography.headlineLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedButton(onClick = { apply(renderMs, (leadMs - 10).coerceAtLeast(40)) }, enabled = leadMs > 40) { Text("−") }
+                            OutlinedButton(onClick = { apply(renderMs, (leadMs + 10).coerceAtMost(250)) }, enabled = leadMs < 250) { Text("+") }
+                        }
+                    }
                 }
             }
-        }
-
+            Text("Настройки применяются автоматически. При активной трансляции колонка переподключится.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!audioOnly) {
         SectionCard(title = "Трансляция") {
