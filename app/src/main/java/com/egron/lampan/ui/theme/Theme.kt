@@ -29,18 +29,18 @@ private val LampanLightColors = lightColorScheme(
 )
 
 private val LampanDarkColors = darkColorScheme(
-    primary = Color(0xFF3DD8C7),
-    onPrimary = Color(0xFF082923),
-    primaryContainer = Color(0xFF0C4038),
-    onPrimaryContainer = Color(0xFFC8F4EE),
+    primary = Color(0xFF0A84FF),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF172D4D),
+    onPrimaryContainer = Color(0xFFE3EEFF),
     secondary = Color(0xFF7FB3FF),
     onSecondary = Color(0xFF0D2344),
-    background = Color(0xFF101218),
+    background = Color(0xFF101114),
     onBackground = Color(0xFFF4F6FA),
-    surface = Color(0xFF1C2029),
-    onSurface = Color(0xFFE4E1DC),
-    surfaceVariant = Color(0xFF303744),
-    onSurfaceVariant = Color(0xFFCCD3DF),
+    surface = Color(0xFF1C1D21),
+    onSurface = Color(0xFFF5F5F7),
+    surfaceVariant = Color(0xFF292D35),
+    onSurfaceVariant = Color(0xFFB1B5BF),
     outlineVariant = Color(0xFF3D4B46),
     outline = Color(0xFF75867E)
 )
