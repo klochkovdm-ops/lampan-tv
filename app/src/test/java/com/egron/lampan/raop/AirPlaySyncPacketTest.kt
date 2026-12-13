@@ -33,7 +33,7 @@ class AirPlaySyncPacketTest {
         DatagramSocket(0, loopback).use { receiver ->
             receiver.soTimeout = 2_000
             DatagramSocket(0, loopback).use { sender ->
-                val session = RaopSession("127.0.0.1")
+                val session = RaopSession("127.0.0.1").also { it.renderLatencyMs = 2000 }
                 session.setupForTest(
                     "test", "test", "127.0.0.1", receiver.localPort, null,
                     sender, sender, receiver.localPort,
@@ -68,6 +68,21 @@ class AirPlaySyncPacketTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun experimentalLatencyIsEncodedInFramesAndBounded() {
+        for ((ms, frames) in listOf(0 to 2205, 50 to 2205, 100 to 4410, 250 to 11025, 2000 to 88200, 4000 to 88200)) {
+            assertEquals(frames, AirPlaySyncPacket.requestedFrames(ms))
+            assertEquals(minOf(11025, frames), AirPlaySyncPacket.announcedMinimumFrames(ms))
+            val bytes = ByteBuffer.wrap(AirPlaySyncPacket.encode(true, 10L, 0L, frames))
+            val due = bytes.getInt(4).toLong() and 0xFFFF_FFFFL
+            val next = bytes.getInt(16).toLong() and 0xFFFF_FFFFL
+            assertEquals(frames.toLong(), (next - due) and 0xFFFF_FFFFL)
+        }
+        assertEquals(11025, AirPlaySyncPacket.reportedLatencyFrames(mapOf("audio-latency" to " 11025 "))!!)
+        assertEquals(null, AirPlaySyncPacket.reportedLatencyFrames(mapOf("Audio-Latency" to "-1")))
+        assertEquals(null, AirPlaySyncPacket.reportedLatencyFrames(mapOf("Audio-Latency" to "unknown")))
     }
 
     // Interpret the wire as a receiver: the earlier RTP field is due at NTP;
