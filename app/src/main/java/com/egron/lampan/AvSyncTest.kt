@@ -52,8 +52,8 @@ internal fun AvSyncTestControl() {
             check(audioTrack.write(samples, 0, samples.size) == samples.size)
             delay(500)
             repeat(8) {
-                audioTrack.stop()
-                audioTrack.reloadStaticData()
+                if (audioTrack.playState != AudioTrack.PLAYSTATE_STOPPED) audioTrack.stop()
+                check(audioTrack.reloadStaticData() == AudioTrack.SUCCESS)
                 flash = true
                 audioTrack.play()
                 delay(120)
