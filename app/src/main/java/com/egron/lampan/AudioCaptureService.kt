@@ -23,6 +23,7 @@ import com.egron.lampan.calibration.CalibrationSignal
 import com.egron.lampan.audio.AudioCapture
 import com.egron.lampan.raop.AirPlay2Session
 import com.egron.lampan.raop.AirPlayProtocol
+import com.egron.lampan.raop.AirPlaySyncPacket
 import com.egron.lampan.raop.NetworkClock
 import com.egron.lampan.raop.RaopSession
 import kotlinx.coroutines.CoroutineScope
@@ -432,7 +433,7 @@ class AudioCaptureService : Service() {
                 synchronized(receiverSessionLock) {
                     if (reconnecting) return@synchronized
                     val timeline = groupTimeline ?: GroupTimeline(
-                        networkClock.unixNanos() + getSharedPreferences("tv_latency", MODE_PRIVATE).getInt("lead_ms", 250).coerceIn(40, 250) * 1_000_000L,
+                        networkClock.unixNanos() + getSharedPreferences("tv_latency", MODE_PRIVATE).getInt("lead_ms", 250).coerceIn(10, 250) * 1_000_000L,
                     ).also { timeline ->
                         groupTimeline = timeline
                         receiverSessions.forEach { (address, session) ->
@@ -728,7 +729,17 @@ class AudioCaptureService : Service() {
                 target = target,
                 airPlay1 = RaopSession(target.host, target.port, sessionLog).also {
                     it.networkClock = networkClock
-                    it.renderLatencyMs = getSharedPreferences("tv_latency", MODE_PRIVATE).getInt("raop_render_ms", 250).coerceIn(250, 2000)
+                    val latencyPrefs = getSharedPreferences("tv_latency", MODE_PRIVATE)
+                    it.renderLatencyMs = latencyPrefs.getInt("raop_render_ms", 250)
+                        .coerceIn(AirPlaySyncPacket.EXPERIMENTAL_MIN_MS, AirPlaySyncPacket.MAX_MS)
+                    it.onLatencyReport = { frames ->
+                        val report = getSharedPreferences("tv_latency_report", MODE_PRIVATE)
+                        report.edit()
+                            .putInt("receiver_frames", frames ?: -1)
+                            .putInt("requested_ms", it.renderLatencyMs)
+                            .putLong("recorded_at", System.currentTimeMillis())
+                            .apply()
+                    }
                 },
             )
         }
