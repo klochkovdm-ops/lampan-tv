@@ -11,19 +11,31 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -192,34 +204,119 @@ internal fun SystemAudioDiagnosticsControl() {
         modifier = Modifier.fillMaxWidth().tvFocus(),
     ) { Text(if (busy) "Проверка аудиосистемы…" else "Системная диагностика HDMI / AirPlay") }
     report?.let { text ->
-        AlertDialog(
+        Dialog(
             onDismissRequest = { report = null },
-            title = { Text("Системная диагностика") },
-            text = {
-                SelectionContainer {
-                    Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(text, fontFamily = FontFamily.Monospace)
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.94f),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    Text("Системная диагностика", style = MaterialTheme.typography.titleLarge)
+                    DiagnosticPhotoPages(text, Modifier.weight(1f).fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = {
+                            val copied = runCatching {
+                                requireNotNull(context.getSystemService(ClipboardManager::class.java))
+                                    .setPrimaryClip(ClipData.newPlainText("Lampan TV A/V", text))
+                            }.isSuccess
+                            Toast.makeText(context, if (copied) "Отчёт скопирован" else "Буфер обмена недоступен", Toast.LENGTH_SHORT).show()
+                        }, modifier = Modifier.tvFocus()) { Text("Копировать") }
+                        TextButton(onClick = {
+                            try { save.launch("Lampan-TV-audio-diagnostics.txt") }
+                            catch (_: Exception) { Toast.makeText(context, "Выбор файла недоступен. Используйте копирование.", Toast.LENGTH_LONG).show() }
+                        }, modifier = Modifier.tvFocus()) { Text("Сохранить TXT") }
+                        TextButton(onClick = { report = null }, modifier = Modifier.tvFocus()) { Text("Закрыть") }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { report = null }, modifier = Modifier.tvFocus()) { Text("Закрыть") }
-            },
-            dismissButton = {
-                androidx.compose.foundation.layout.Row {
-                    TextButton(onClick = {
-                        val copied = runCatching {
-                            requireNotNull(context.getSystemService(ClipboardManager::class.java))
-                                .setPrimaryClip(ClipData.newPlainText("Lampan TV A/V", text))
-                        }.isSuccess
-                        Toast.makeText(context, if (copied) "Отчёт скопирован" else "Буфер обмена недоступен", Toast.LENGTH_SHORT).show()
-                    }, modifier = Modifier.tvFocus()) { Text("Копировать") }
-                    TextButton(onClick = {
-                        try { save.launch("Lampan-TV-audio-diagnostics.txt") }
-                        catch (_: Exception) { Toast.makeText(context, "Выбор файла недоступен. Используйте копирование.", Toast.LENGTH_LONG).show() }
-                    }, modifier = Modifier.tvFocus()) { Text("Сохранить TXT") }
+            }
+        }
+    }
+}
+
+private data class PhotoLayout(val font: Int, val pages: List<Pair<String, String>>)
+
+/** Measure actual wrapped text. Keep the complete report on one screen when possible;
+ * otherwise split into numbered, remote-friendly pages without removing any lines. */
+@Composable
+private fun DiagnosticPhotoPages(text: String, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val color = MaterialTheme.colorScheme.onSurface
+    BoxWithConstraints(modifier) {
+        val widthPx = with(density) { ((maxWidth - 16.dp) / 2).roundToPx() }.coerceAtLeast(1)
+        val heightPx = with(density) { (maxHeight - 44.dp).roundToPx() }.coerceAtLeast(1)
+        val layout = remember(text, widthPx, heightPx, density, measurer) {
+            val lines = text.lines()
+            fun style(size: Int) = TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = size.sp,
+                lineHeight = (size + 2).sp,
+            )
+            fun section(from: Int, to: Int): String = lines.subList(from, to).joinToString("\n")
+            fun fits(from: Int, to: Int, size: Int): Boolean {
+                if (from == to) return true
+                val measured = measurer.measure(
+                    text = AnnotatedString(section(from, to)),
+                    style = style(size),
+                    constraints = Constraints(maxWidth = widthPx),
+                )
+                return measured.size.height <= heightPx
+            }
+            fun endOfColumn(from: Int, size: Int): Int {
+                var lo = from
+                var hi = lines.size
+                while (lo < hi) {
+                    val mid = (lo + hi + 1) / 2
+                    if (fits(from, mid, size)) lo = mid else hi = mid - 1
                 }
-            },
+                return lo
+            }
+            var single: PhotoLayout? = null
+            for (size in 16 downTo 9) {
+                val end = endOfColumn(0, size)
+                if (end > 0 && fits(end, lines.size, size)) {
+                    val middle = (lines.size + 1) / 2
+                    val split = if (fits(0, middle, size) && fits(middle, lines.size, size)) middle else end
+                    single = PhotoLayout(size, listOf(section(0, split) to section(split, lines.size)))
+                    break
+                }
+            }
+            single ?: run {
+                val pages = mutableListOf<Pair<String, String>>()
+                val size = 10
+                var from = 0
+                while (from < lines.size) {
+                    val middle = endOfColumn(from, size).coerceAtLeast(from + 1).coerceAtMost(lines.size)
+                    val end = endOfColumn(middle, size).let { if (middle < lines.size) it.coerceAtLeast(middle + 1) else it }.coerceAtMost(lines.size)
+                    pages += section(from, middle) to section(middle, end)
+                    from = end
+                }
+                PhotoLayout(size, pages)
+            }
+        }
+        var page by remember(text, layout) { mutableStateOf(0) }
+        val columns = layout.pages[page]
+        val style = TextStyle(
+            color = color,
+            fontFamily = FontFamily.Monospace,
+            fontSize = layout.font.sp,
+            lineHeight = (layout.font + 2).sp,
         )
+        Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(columns.first, modifier = Modifier.weight(1f), style = style)
+                Text(columns.second, modifier = Modifier.weight(1f), style = style)
+            }
+            if (layout.pages.size > 1) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { page-- }, enabled = page > 0, modifier = Modifier.tvFocus()) { Text("‹ Назад") }
+                    Text("Страница ${page + 1} / ${layout.pages.size}")
+                    TextButton(onClick = { page++ }, enabled = page < layout.pages.lastIndex, modifier = Modifier.tvFocus()) { Text("Далее ›") }
+                }
+            }
+        }
     }
 }
