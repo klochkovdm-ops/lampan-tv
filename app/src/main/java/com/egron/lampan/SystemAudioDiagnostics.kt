@@ -247,8 +247,9 @@ private fun DiagnosticPhotoPages(text: String, modifier: Modifier = Modifier) {
     val color = MaterialTheme.colorScheme.onSurface
     BoxWithConstraints(modifier) {
         val widthPx = with(density) { ((maxWidth - 16.dp) / 2).roundToPx() }.coerceAtLeast(1)
-        val heightPx = with(density) { (maxHeight - 44.dp).roundToPx() }.coerceAtLeast(1)
-        val layout = remember(text, widthPx, heightPx, density, measurer) {
+        val heightPx = with(density) { maxHeight.roundToPx() }.coerceAtLeast(1)
+        val pageHeightPx = with(density) { (maxHeight - 56.dp).roundToPx() }.coerceAtLeast(1)
+        val layout = remember(text, widthPx, heightPx, pageHeightPx, density, measurer) {
             val lines = text.lines()
             fun style(size: Int) = TextStyle(
                 fontFamily = FontFamily.Monospace,
@@ -256,21 +257,21 @@ private fun DiagnosticPhotoPages(text: String, modifier: Modifier = Modifier) {
                 lineHeight = (size + 2).sp,
             )
             fun section(from: Int, to: Int): String = lines.subList(from, to).joinToString("\n")
-            fun fits(from: Int, to: Int, size: Int): Boolean {
+            fun fits(from: Int, to: Int, size: Int, limit: Int = heightPx): Boolean {
                 if (from == to) return true
                 val measured = measurer.measure(
                     text = AnnotatedString(section(from, to)),
                     style = style(size),
                     constraints = Constraints(maxWidth = widthPx),
                 )
-                return measured.size.height <= heightPx
+                return measured.size.height <= limit
             }
-            fun endOfColumn(from: Int, size: Int): Int {
+            fun endOfColumn(from: Int, size: Int, limit: Int = heightPx): Int {
                 var lo = from
                 var hi = lines.size
                 while (lo < hi) {
                     val mid = (lo + hi + 1) / 2
-                    if (fits(from, mid, size)) lo = mid else hi = mid - 1
+                    if (fits(from, mid, size, limit)) lo = mid else hi = mid - 1
                 }
                 return lo
             }
@@ -289,8 +290,8 @@ private fun DiagnosticPhotoPages(text: String, modifier: Modifier = Modifier) {
                 val size = 10
                 var from = 0
                 while (from < lines.size) {
-                    val middle = endOfColumn(from, size).coerceAtLeast(from + 1).coerceAtMost(lines.size)
-                    val end = endOfColumn(middle, size).let { if (middle < lines.size) it.coerceAtLeast(middle + 1) else it }.coerceAtMost(lines.size)
+                    val middle = endOfColumn(from, size, pageHeightPx).coerceAtLeast(from + 1).coerceAtMost(lines.size)
+                    val end = endOfColumn(middle, size, pageHeightPx).let { if (middle < lines.size) it.coerceAtLeast(middle + 1) else it }.coerceAtMost(lines.size)
                     pages += section(from, middle) to section(middle, end)
                     from = end
                 }
