@@ -46,7 +46,6 @@ internal object SystemAudioDiagnostics {
         AudioDeviceInfo.TYPE_USB_DEVICE -> "USB"
         AudioDeviceInfo.TYPE_USB_HEADSET -> "USB headset"
         AudioDeviceInfo.TYPE_LINE_DIGITAL -> "Цифровой выход"
-        AudioDeviceInfo.TYPE_SPDIF -> "S/PDIF"
         AudioDeviceInfo.TYPE_REMOTE_SUBMIX -> "Remote submix"
         else -> "Тип $type"
     }
@@ -75,8 +74,31 @@ internal object SystemAudioDiagnostics {
         }
     }
 
+    private fun vendorProperties(): List<String> {
+        return try {
+            val process = ProcessBuilder("/system/bin/getprop").redirectErrorStream(true).start()
+            try {
+                val pattern = Regex("""\[([a-zA-Z0-9_.-]+)\]: \[(.*)\]""")
+                val numeric = Regex("""-?\d+(\.\d+)?|true|false|on|off|yes|no""", RegexOption.IGNORE_CASE)
+                val rows = process.inputStream.bufferedReader().useLines { lines ->
+                    lines.mapNotNull { line ->
+                        val match = pattern.matchEntire(line) ?: return@mapNotNull null
+                        val key = match.groupValues[1]
+                        val value = match.groupValues[2]
+                        if (!key.startsWith("ro.") && !key.startsWith("vendor.") && !key.startsWith("persist.")) return@mapNotNull null
+                        if (!key.contains("audio", ignoreCase = true) && !key.contains("hdmi", ignoreCase = true) &&
+                            !key.contains("latency", ignoreCase = true) && !key.contains("avsync", ignoreCase = true)) return@mapNotNull null
+                        // Only numeric / boolean values; do not export addresses, IDs or arbitrary property strings.
+                        if (numeric.matches(value)) "$key = $value" else null
+                    }.take(100).toList()
+                }
+                rows
+            } finally { process.destroy() }
+        } catch (_: Exception) { emptyList() }
+    }
+
     fun collect(context: Context): String = buildString {
-        val manager = context.getSystemService(AudioManager::class.java)
+        val manager = requireNotNull(context.getSystemService(AudioManager::class.java))
         appendLine("Lampan TV — системная диагностика A/V")
         appendLine("Версия: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         appendLine("Модель: ${Build.MANUFACTURER} ${Build.MODEL}")
@@ -120,6 +142,11 @@ internal object SystemAudioDiagnostics {
                 })
             }
         }
+        appendLine()
+        appendLine("Доступные числовые параметры аудио/HDMI прошивки:")
+        val properties = vendorProperties()
+        if (properties.isEmpty()) appendLine("  Нет доступных значений")
+        else properties.forEach { appendLine("  $it") }
         appendLine()
         appendLine("Глобальная задержка изображения: публичного Android API нет.")
         appendLine("Проверка только для чтения. Нет измерения A/V, изменения маршрута или теста записи задержки.")
