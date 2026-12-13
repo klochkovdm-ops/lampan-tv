@@ -733,11 +733,13 @@ class AudioCaptureService : Service() {
                     val latencyPrefs = getSharedPreferences("tv_latency", MODE_PRIVATE)
                     it.renderLatencyMs = latencyPrefs.getInt("raop_render_ms", 250)
                         .coerceIn(AirPlaySyncPacket.EXPERIMENTAL_MIN_MS, AirPlaySyncPacket.MAX_MS)
+                    it.playbackOffsetMs = latencyPrefs.getInt("raop_offset_ms", 0)
                     it.onLatencyReport = { frames ->
                         val report = getSharedPreferences("tv_latency_report", MODE_PRIVATE)
                         report.edit()
                             .putInt("receiver_frames", frames ?: -1)
                             .putInt("requested_ms", it.renderLatencyMs)
+                            .putInt("offset_ms", it.playbackOffsetMs)
                             .putLong("recorded_at", System.currentTimeMillis())
                             .apply()
                     }
