@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 
 class RaopSession(private var host: String, private val port: Int = 7000, private val logCallback: ((String) -> Unit)? = null) {
     internal var renderLatencyMs: Int = 250
+    internal var onLatencyReport: ((Int?) -> Unit)? = null
     private val TAG = "RaopSession"
     private val client = RtspClient(
         host,
@@ -172,7 +173,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
              "$rtpMapLine\r\n" +
              "a=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100\r\n" +
              (classicCrypto?.sdpAttributes() ?: "") +
-             "a=min-latency:${AirPlaySyncPacket.MIN_LATENCY_FRAMES}"
+             "a=min-latency:${AirPlaySyncPacket.announcedMinimumFrames(renderLatencyMs)}"
 
         val announceHeaders = mapOf(
             "Content-Type" to "application/sdp",
