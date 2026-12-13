@@ -1948,11 +1948,10 @@ private fun SettingsScreen(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    listOf(Triple("Кино", 250, 40), Triple("Музыка", 2000, 250)).forEach { (label, render, lead) ->
+                    listOf(Triple("Мин. задержка", 50, 10), Triple("Кино", 250, 40), Triple("Музыка", 2000, 250)).forEach { (label, render, lead) ->
                         if (renderMs == render && leadMs == lead) Button(onClick = { apply(render, lead) }, modifier = Modifier.weight(1f)) { Text(label) }
                         else OutlinedButton(onClick = { apply(render, lead) }, modifier = Modifier.weight(1f)) { Text(label) }
                     }
-                    Text("Свой профиль", modifier = Modifier.weight(1f).padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1960,8 +1959,8 @@ private fun SettingsScreen(
                     SectionCard(title = "Буфер AirPlay 1") {
                         Text("$renderMs мс", style = MaterialTheme.typography.headlineLarge)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OutlinedButton(onClick = { apply((renderMs - 250).coerceAtLeast(250), leadMs) }, enabled = renderMs > 250) { Text("−") }
-                            OutlinedButton(onClick = { apply((renderMs + 250).coerceAtMost(2000), leadMs) }, enabled = renderMs < 2000) { Text("+") }
+                            OutlinedButton(onClick = { apply((renderMs - 50).coerceAtLeast(50), leadMs) }, enabled = renderMs > 50) { Text("−50") }
+                            OutlinedButton(onClick = { apply((renderMs + 50).coerceAtMost(2000), leadMs) }, enabled = renderMs < 2000) { Text("+50") }
                         }
                     }
                 }
@@ -1969,13 +1968,17 @@ private fun SettingsScreen(
                     SectionCard(title = "Синхронизация") {
                         Text("$leadMs мс", style = MaterialTheme.typography.headlineLarge)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OutlinedButton(onClick = { apply(renderMs, (leadMs - 10).coerceAtLeast(40)) }, enabled = leadMs > 40) { Text("−") }
-                            OutlinedButton(onClick = { apply(renderMs, (leadMs + 10).coerceAtMost(250)) }, enabled = leadMs < 250) { Text("+") }
+                            OutlinedButton(onClick = { apply(renderMs, (leadMs - 10).coerceAtLeast(10)) }, enabled = leadMs > 10) { Text("−10") }
+                            OutlinedButton(onClick = { apply(renderMs, (leadMs + 10).coerceAtMost(250)) }, enabled = leadMs < 250) { Text("+10") }
                         }
                     }
                 }
             }
+            Text("50–200 мс и опережение менее 40 мс — экспериментальный режим. Колонка может не принять малый буфер или пропускать звук. При сбоях выберите «Кино». Фактическую задержку определяет также приёмник.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Настройки применяются автоматически. При активной трансляции колонка переподключится.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionCard(title = "Проверка HDMI / AirPlay") {
+                AvSyncTestControl()
+            }
             SectionCard(title = "Системная синхронизация") {
                 Text("Проверка возможностей Android и HDMI. Ничего не меняет в системе.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SystemAudioDiagnosticsControl()
