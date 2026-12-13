@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: lampan-tv-publish
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -54,4 +57,19 @@ jobs:
         run: |
           cp app/build/outputs/apk/standard/debug/*.apk Lampan-TV.apk
           gh release view lampan-tv-latest >/dev/null 2>&1 || gh release create lampan-tv-latest --target "$GITHUB_SHA" --title "Lampan TV" --notes "Latest TV test build" --prerelease
-          gh release upload lampan-tv-latest Lampan-TV.apk --clobber
+          # Read the actual packaged version, not a manually maintained version file.
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify Lampan-TV.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging Lampan-TV.apk > apk-badging.txt
+          python3 - <<'PY'
+          import hashlib, json, pathlib, re, shutil
+          apk = pathlib.Path("Lampan-TV.apk")
+          package, code, name = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", pathlib.Path("apk-badging.txt").read_text(), re.M).groups()
+          assert package == "com.egron.lampan.tv"
+          shutil.copyfile(apk, f"Lampan-TV-{code}.apk")
+          pathlib.Path("update.json").write_text(json.dumps({"packageName": package, "versionCode": int(code), "versionName": name, "size": apk.stat().st_size, "sha256": hashlib.sha256(apk.read_bytes()).hexdigest()}))
+          PY
+          versioned=$(find . -maxdepth 1 -name 'Lampan-TV-[0-9]*.apk' -print -quit)
+          test -n "$versioned"
+          gh release upload lampan-tv-latest "$versioned" Lampan-TV.apk --clobber
+          # Publish the small version manifest only after both APK assets are available.
+          gh release upload lampan-tv-latest update.json --clobber
