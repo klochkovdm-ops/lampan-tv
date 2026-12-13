@@ -1,8 +1,8 @@
 package com.egron.lampan
 
+import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import android.media.MediaPlayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,68 +14,105 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.sin
 
-/** A locally generated, repeatable flash + click. Film the screen with both audio
- * outputs enabled to estimate the audible offset; this is not an automatic measurement. */
+// Standard stereo PCM WAV, played once via Android's regular media playback pipeline.
+private fun createSyncWav(context: Context): File {
+    val rate = 48000
+    val frames = rate * 32
+    val dataBytes = frames * 4
+    val period = rate * 4
+    val pulseStart = rate / 2
+    val pulseLength = rate * 100 / 1000
+    val file = File.createTempFile("av-sync-", ".wav", context.cacheDir)
+    try {
+        file.outputStream().buffered().use { out ->
+            val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+            header.put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(dataBytes + 36)
+            header.put("WAVEfmt ".toByteArray(Charsets.US_ASCII)).putInt(16)
+            header.putShort(1).putShort(2).putInt(rate).putInt(rate * 4).putShort(4).putShort(16)
+            header.put("data".toByteArray(Charsets.US_ASCII)).putInt(dataBytes)
+            out.write(header.array())
+            val block = ByteBuffer.allocate(period * 4).order(ByteOrder.LITTLE_ENDIAN)
+            repeat(period) { index ->
+                val pos = index - pulseStart
+                val value = if (pos in 0 until pulseLength) {
+                    val envelope = minOf(1.0, pos / 240.0, (pulseLength - 1 - pos) / 240.0)
+                    (sin(2.0 * PI * 1400.0 * pos / rate) * 8000 * envelope).toInt().toShort()
+                } else 0.toShort()
+                block.putShort(value).putShort(value)
+            }
+            repeat(8) { out.write(block.array()) }
+        }
+        return file
+    } catch (e: Exception) {
+        file.delete()
+        throw e
+    }
+}
+
+/** Approximate visible flash derived from the same media playback clock as the test PCM. */
 @Composable
 internal fun AvSyncTestControl() {
+    val context = LocalContext.current
     var running by remember { mutableStateOf(false) }
     var flash by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(running) {
         if (!running) return@LaunchedEffect
-        var track: AudioTrack? = null
+        var file: File? = null
+        var player: MediaPlayer? = null
         try {
-            val sampleRate = 44100
-            val samples = ShortArray(sampleRate * 80 / 1000) { index ->
-                val envelope = minOf(1.0, index / 100.0, (sampleRate * 80 / 1000 - 1 - index) / 100.0)
-                (sin(2.0 * PI * 1400.0 * index / sampleRate) * 8000 * envelope).toInt().toShort()
+            file = withContext(Dispatchers.IO) { createSyncWav(context) }
+            val media = MediaPlayer()
+            player = media
+            var complete = false
+            var playbackError: String? = null
+            media.setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_ALL)
+                .build())
+            media.setOnCompletionListener { complete = true }
+            media.setOnErrorListener { _, what, extra ->
+                playbackError = "MediaPlayer: $what / $extra"
+                true
             }
-            val audioTrack = AudioTrack.Builder()
-                .setAudioAttributes(AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_ALL)
-                    .build())
-                .setAudioFormat(AudioFormat.Builder().setSampleRate(sampleRate)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .setBufferSizeInBytes(samples.size * 2)
-                .build()
-            track = audioTrack
-            check(audioTrack.state == AudioTrack.STATE_INITIALIZED)
-            check(audioTrack.write(samples, 0, samples.size) == samples.size)
-            delay(500)
-            repeat(8) {
-                if (audioTrack.playState != AudioTrack.PLAYSTATE_STOPPED) audioTrack.stop()
-                check(audioTrack.reloadStaticData() == AudioTrack.SUCCESS)
-                flash = true
-                audioTrack.play()
-                delay(120)
-                flash = false
-                delay(3880)
+            media.setDataSource(file.absolutePath)
+            media.prepare()
+            media.start()
+            while (!complete && playbackError == null) {
+                val position = media.currentPosition
+                flash = position % 4000 in 500..620
+                delay(15)
             }
+            error = playbackError
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
-        } catch (_: Exception) {
-            error = true
+        } catch (e: Exception) {
+            error = e.javaClass.simpleName + ": " + (e.message ?: "нет подробностей")
         } finally {
             flash = false
+            player?.release()
+            file?.delete()
             running = false
-            track?.let { runCatching { it.stop() }; it.release() }
         }
     }
-    Text("Включите звук ТВ и AirPlay. Снимите на телефон несколько вспышек и два слышимых сигнала. Интервал 4 секунды; тест не меняет системные настройки.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Включите звук ТВ и AirPlay. Снимите на телефон несколько вспышек и звуковых сигналов. Интервал 4 секунды. Это приблизительный тест, не автоматическое измерение.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     Box(Modifier.fillMaxWidth().height(72.dp).background(if (flash) Color.White else Color(0xFF101923)), contentAlignment = Alignment.Center) {
         Text(if (flash) "СИГНАЛ" else if (running) "Тест выполняется" else "Тест синхронизации", color = if (flash) Color.Black else Color.White)
     }
-    OutlinedButton(onClick = { error = false; running = !running }, modifier = Modifier.fillMaxWidth().tvFocus()) {
+    OutlinedButton(onClick = { error = null; running = !running }, modifier = Modifier.fillMaxWidth().tvFocus()) {
         Text(if (running) "Остановить тест" else "Запустить тест")
     }
-    if (error) Text("Не удалось воспроизвести тестовый сигнал.", color = MaterialTheme.colorScheme.error)
+    error?.let { Text("Ошибка теста: $it", color = MaterialTheme.colorScheme.error) }
 }
