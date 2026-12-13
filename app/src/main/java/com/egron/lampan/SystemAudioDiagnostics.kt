@@ -132,11 +132,12 @@ internal object SystemAudioDiagnostics {
         appendLine("Pro audio feature: ${context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUDIO_PRO)}")
         val prefs = context.getSharedPreferences("tv_latency", Context.MODE_PRIVATE)
         appendLine("AirPlay 1 requested render: ${prefs.getInt("raop_render_ms", 250)} мс; lead: ${prefs.getInt("lead_ms", 250)} мс")
+        appendLine("AirPlay 1 offset: ${prefs.getInt("raop_offset_ms", 0)} мс")
         val raop = context.getSharedPreferences("tv_latency_report", Context.MODE_PRIVATE)
         val frames = raop.getInt("receiver_frames", -1)
         val lastRequested = raop.getInt("requested_ms", -1)
         if (lastRequested >= 0) {
-            appendLine("Последняя попытка AirPlay 1: запрос $lastRequested мс")
+            appendLine("Последняя попытка AirPlay 1: запрос $lastRequested мс; offset ${raop.getInt("offset_ms", 0)} мс")
             appendLine("Audio-Latency: " + if (frames >= 0) "$frames кадров (${frames * 1000L / 44100L} мс)" else "не получено")
         } else appendLine("Audio-Latency: нет данных, подключите колонку по AirPlay 1")
         appendLine("Это параметры протокола, не измеренная задержка колонки.")
