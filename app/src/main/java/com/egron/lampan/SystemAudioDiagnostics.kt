@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -159,7 +160,7 @@ internal object SystemAudioDiagnostics {
 internal fun SystemAudioDiagnosticsControl() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var report by remember { mutableStateOf<String?>(null) }
+    var report by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         val text = report
@@ -207,9 +208,11 @@ internal fun SystemAudioDiagnosticsControl() {
             dismissButton = {
                 androidx.compose.foundation.layout.Row {
                     TextButton(onClick = {
-                        val clipboard = context.getSystemService(ClipboardManager::class.java)
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Lampan TV A/V", text))
-                        Toast.makeText(context, "Отчёт скопирован", Toast.LENGTH_SHORT).show()
+                        val copied = runCatching {
+                            requireNotNull(context.getSystemService(ClipboardManager::class.java))
+                                .setPrimaryClip(ClipData.newPlainText("Lampan TV A/V", text))
+                        }.isSuccess
+                        Toast.makeText(context, if (copied) "Отчёт скопирован" else "Буфер обмена недоступен", Toast.LENGTH_SHORT).show()
                     }, modifier = Modifier.tvFocus()) { Text("Копировать") }
                     TextButton(onClick = {
                         try { save.launch("Lampan-TV-audio-diagnostics.txt") }
