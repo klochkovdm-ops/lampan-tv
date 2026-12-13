@@ -35,15 +35,25 @@ jobs:
         shell: bash
         run: |
           chmod +x gradlew
+          set -o pipefail
           for attempt in 1 2 3 4; do
-            if ./gradlew :app:testStandardDebugUnitTest --tests 'com.egron.lampan.raop.AirPlaySyncPacketTest' :app:assembleStandardDebug --stacktrace --max-workers=2; then
+            if [ "$attempt" -eq 3 ]; then
+              export LAMPAN_MAVEN_MIRROR=0
+            else
+              export LAMPAN_MAVEN_MIRROR=1
+            fi
+            echo "Build attempt $attempt, Google Maven mirror: $LAMPAN_MAVEN_MIRROR"
+            if ./gradlew :app:testStandardDebugUnitTest --tests 'com.egron.lampan.raop.AirPlaySyncPacketTest' :app:assembleStandardDebug --stacktrace --max-workers=2 2>&1 | tee build-attempt.log; then
               exit 0
             fi
-            if [ "$attempt" -eq 4 ]; then
-              echo "Build failed after 4 attempts"
+            if ! grep -Eiq '429|Too Many Requests|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout|Read timed out|Connection timed out|Connection reset|Could not (GET|HEAD)' build-attempt.log; then
+              echo "Non-network build failure; not retrying"
               exit 1
             fi
-            echo "Build attempt $attempt failed; retrying dependency resolution"
+            if [ "$attempt" -eq 4 ]; then
+              echo "Dependency download failed after 4 attempts"
+              exit 1
+            fi
             sleep $((attempt * 30))
           done
       - uses: actions/upload-artifact@v4
