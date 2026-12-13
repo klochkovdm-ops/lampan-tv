@@ -24,6 +24,9 @@ import kotlinx.coroutines.launch
 
 class RaopSession(private var host: String, private val port: Int = 7000, private val logCallback: ((String) -> Unit)? = null) {
     internal var renderLatencyMs: Int = 250
+    // Session-local experimental playback offset. Never alter the shared NTP clock or timing replies.
+    internal var playbackOffsetMs: Int = 0
+        set(value) { field = value.coerceIn(-500, 0) }
     internal var onLatencyReport: ((Int?) -> Unit)? = null
     private val TAG = "RaopSession"
     private val client = RtspClient(
@@ -263,6 +266,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
             ?: AirPlaySyncPacket.reportedLatencyFrames(announce.headers)
             ?: AirPlaySyncPacket.reportedLatencyFrames(options.headers)
         onLatencyReport?.invoke(reportedLatency)
+        log("RAOP experimental playback offset: $playbackOffsetMs ms")
         log("RAOP requested latency: ${renderLatencyMs} ms; receiver Audio-Latency: ${reportedLatency?.let { "$it frames (${it * 1000L / 44100L} ms)" } ?: "not reported"}")
         
         // Match the RAOP startup order used by the working Sonos path. Sync is
@@ -347,9 +351,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
     // Send UDP Sync Packet (Type 84) to Control Port
     private fun sendSyncPacket(
         first: Boolean,
-        ntpTimestamp: Long = ntpFromUnixNanos(
-            syncTimeline.unixNanosAt(rtpTimestamp, networkClock.unixNanos()),
-        ),
+        anchorUnixNanos: Long = syncTimeline.unixNanosAt(rtpTimestamp, networkClock.unixNanos()),
     ) {
         if (serverControlPort == -1 || clientControlSocket == null || serverAddress == null) {
             log("Skipping Sync Packet: serverControlPort=$serverControlPort, socket=${clientControlSocket != null}, address=$serverAddress")
@@ -357,7 +359,8 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
         }
         
         try {
-            val packetBytes = AirPlaySyncPacket.encode(first, rtpTimestamp, ntpTimestamp, AirPlaySyncPacket.requestedFrames(renderLatencyMs))
+            val correctedNtp = ntpFromUnixNanos(anchorUnixNanos + playbackOffsetMs * 1_000_000L)
+            val packetBytes = AirPlaySyncPacket.encode(first, rtpTimestamp, correctedNtp, AirPlaySyncPacket.requestedFrames(renderLatencyMs))
             val packet = DatagramPacket(packetBytes, packetBytes.size, serverAddress!!, serverControlPort)
             clientControlSocket?.send(packet)
             // log("Sent Sync Packet (first=$first) to $serverControlPort")
@@ -426,7 +429,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
             "AirPlay 1 session must be connected before synchronization"
         }
         syncTimeline.synchronizeAtNanos(rtpTimestamp, unixTimeNanos)
-        sendSyncPacket(first = !firstSyncSent, ntpTimestamp = ntpFromUnixNanos(unixTimeNanos))
+        sendSyncPacket(first = !firstSyncSent, anchorUnixNanos = unixTimeNanos)
         firstSyncSent = true
         log("RaopSession: Shared start scheduled for ${unixTimeNanos / 1_000_000L} at RTP $rtpTimestamp")
     }
