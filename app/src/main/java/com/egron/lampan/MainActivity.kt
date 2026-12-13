@@ -1976,6 +1976,10 @@ private fun SettingsScreen(
                 }
             }
             Text("Настройки применяются автоматически. При активной трансляции колонка переподключится.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionCard(title = "Системная синхронизация") {
+                Text("Проверка возможностей Android и HDMI. Ничего не меняет в системе.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SystemAudioDiagnosticsControl()
+            }
         }
         if (!audioOnly) {
         SectionCard(title = "Трансляция") {
@@ -1999,6 +2003,8 @@ private fun SettingsScreen(
         }
 
         SectionCard(title = "Диагностика") {
+            SystemAudioDiagnosticsControl()
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
             SettingsSwitchRow(
                 title = "Показывать журнал диагностики",
                 description = "Показывать журнал на главном экране.",
