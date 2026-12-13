@@ -33,7 +33,7 @@ jobs:
         run: |
           chmod +x gradlew
           for attempt in 1 2 3 4; do
-            if ./gradlew assembleStandardDebug --stacktrace --max-workers=2; then
+            if ./gradlew :app:testStandardDebugUnitTest --tests 'com.egron.lampan.raop.AirPlaySyncPacketTest' :app:assembleStandardDebug --stacktrace --max-workers=2; then
               exit 0
             fi
             if [ "$attempt" -eq 4 ]; then
