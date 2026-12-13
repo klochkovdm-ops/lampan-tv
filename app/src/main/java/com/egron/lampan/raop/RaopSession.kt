@@ -100,6 +100,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
         syncTimeline.reset()
         timingRequestsReceived = 0
         classicCrypto = null
+        onLatencyReport?.invoke(null)
         
         if (clientInstance == null) { 
             val clientInstanceBytes = ByteArray(8)
@@ -257,6 +258,13 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
         }
 
 
+        val reportedLatency = AirPlaySyncPacket.reportedLatencyFrames(record.headers)
+            ?: AirPlaySyncPacket.reportedLatencyFrames(setup.headers)
+            ?: AirPlaySyncPacket.reportedLatencyFrames(announce.headers)
+            ?: AirPlaySyncPacket.reportedLatencyFrames(options.headers)
+        onLatencyReport?.invoke(reportedLatency)
+        log("RAOP requested latency: ${renderLatencyMs} ms; receiver Audio-Latency: ${reportedLatency?.let { "$it frames (${it * 1000L / 44100L} ms)" } ?: "not reported"}")
+        
         // Match the RAOP startup order used by the working Sonos path. Sync is
         // sent immediately before the first audio packet in sendFrame().
         setVolume(initialVolume)
@@ -349,7 +357,7 @@ class RaopSession(private var host: String, private val port: Int = 7000, privat
         }
         
         try {
-            val packetBytes = AirPlaySyncPacket.encode(first, rtpTimestamp, ntpTimestamp, renderLatencyMs.coerceIn(250, 2000) * 441 / 10)
+            val packetBytes = AirPlaySyncPacket.encode(first, rtpTimestamp, ntpTimestamp, AirPlaySyncPacket.requestedFrames(renderLatencyMs))
             val packet = DatagramPacket(packetBytes, packetBytes.size, serverAddress!!, serverControlPort)
             clientControlSocket?.send(packet)
             // log("Sent Sync Packet (first=$first) to $serverControlPort")
