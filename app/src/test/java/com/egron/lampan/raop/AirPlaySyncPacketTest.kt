@@ -85,6 +85,47 @@ class AirPlaySyncPacketTest {
         assertEquals(null, AirPlaySyncPacket.reportedLatencyFrames(mapOf("Audio-Latency" to "unknown")))
     }
 
+    @Test
+    fun negativeCorrectionAppliesToInitialExplicitAndPeriodicSyncOnly() {
+        val loopback = InetAddress.getByName("127.0.0.1")
+        DatagramSocket(0, loopback).use { receiver ->
+            receiver.soTimeout = 2_000
+            DatagramSocket(0, loopback).use { sender ->
+                val session = RaopSession("127.0.0.1").also {
+                    it.renderLatencyMs = 250
+                    it.playbackOffsetMs = -900
+                    assertEquals(-500, it.playbackOffsetMs)
+                    it.playbackOffsetMs = 50
+                    assertEquals(0, it.playbackOffsetMs)
+                    it.playbackOffsetMs = -450
+                    it.networkClock = NetworkClock(10_000_000_000L, 0L) { 0L }
+                }
+                session.setupForTest("test", "test", "127.0.0.1", receiver.localPort, null,
+                    sender, sender, receiver.localPort)
+                session.sendFrame(ByteArray(352 * 4))
+                val first = receive(receiver)
+                receive(receiver)
+                assertEquals(ntpFromUnixNanos(9_550_000_000L), ByteBuffer.wrap(first).getLong(8))
+                session.synchronizeAt(20_000L)
+                val anchored = receive(receiver)
+                assertEquals(ntpFromUnixNanos(19_550_000_000L), ByteBuffer.wrap(anchored).getLong(8))
+                repeat(124) {
+                    session.sendFrame(ByteArray(352 * 4))
+                    receive(receiver)
+                }
+                session.sendFrame(ByteArray(352 * 4))
+                val periodic = receive(receiver)
+                receive(receiver)
+                val expected = 19_550_000_000L + 124L * 352 * 1_000_000_000L / 44_100L
+                assertEquals(ntpFromUnixNanos(expected), ByteBuffer.wrap(periodic).getLong(8))
+                val bytes = ByteBuffer.wrap(periodic)
+                val due = bytes.getInt(4).toLong() and 0xFFFF_FFFFL
+                val current = bytes.getInt(16).toLong() and 0xFFFF_FFFFL
+                assertEquals(11_025L, (current - due) and 0xFFFF_FFFFL)
+            }
+        }
+    }
+
     // Interpret the wire as a receiver: the earlier RTP field is due at NTP;
     // the current audio sample plays later by their unsigned frame difference.
     private fun playbackTime(packet: ByteArray, audioRtp: Long): Double {
