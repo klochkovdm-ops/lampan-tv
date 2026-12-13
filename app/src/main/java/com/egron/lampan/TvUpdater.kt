@@ -1,190 +1,224 @@
 package com.egron.lampan
 
-import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Environment
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import java.security.MessageDigest
+import kotlin.coroutines.coroutineContext
 
-private const val UPDATE_URL =
-    "https://github.com/klochkovdm-ops/lampan-tv/releases/download/lampan-tv-latest/Lampan-TV.apk"
+private const val RELEASE = "https://github.com/klochkovdm-ops/lampan-tv/releases/download/lampan-tv-latest/"
 private const val APK_MIME = "application/vnd.android.package-archive"
+private const val MAX_APK = 150L * 1024 * 1024
+private data class TvRelease(val code: Long, val name: String, val size: Long, val hash: String)
 
-/** Android still owns the final install confirmation. Never launch an unverified APK. */
+private fun connectUpdate(address: String): HttpsURLConnection {
+    var url = URL(address)
+    repeat(6) {
+        if (url.protocol != "https" || url.userInfo != null ||
+            (url.port != -1 && url.port != 443) ||
+            url.host !in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com"))
+            throw IOException("Недопустимый адрес обновления")
+        val c = url.openConnection() as HttpsURLConnection
+        c.instanceFollowRedirects = false
+        c.connectTimeout = 15000
+        c.readTimeout = 30000
+        c.useCaches = false
+        c.setRequestProperty("Cache-Control", "no-cache")
+        c.setRequestProperty("User-Agent", "Lampan-TV-Updater")
+        try {
+            val status = c.responseCode
+            if (status == 200) return c
+            if (status !in 300..399) throw IOException("HTTP $status")
+            url = URL(url, c.getHeaderField("Location") ?: throw IOException("Нет адреса перенаправления"))
+        } catch (e: Exception) {
+            c.disconnect()
+            throw e
+        }
+        c.disconnect()
+    }
+    throw IOException("Слишком много перенаправлений")
+}
+
+private fun readRelease(): TvRelease {
+    val c = connectUpdate(RELEASE + "update.json?t=" + System.currentTimeMillis())
+    try {
+        val text = c.inputStream.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(4096)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                if (out.size() + n > 16384) throw IOException("Некорректный файл версии")
+                out.write(buffer, 0, n)
+            }
+            out.toString("UTF-8")
+        }
+        val json = JSONObject(text)
+        val release = TvRelease(json.getLong("versionCode"), json.getString("versionName"), json.getLong("size"), json.getString("sha256"))
+        if (json.getString("packageName") != BuildConfig.APPLICATION_ID ||
+            release.code !in 1..Int.MAX_VALUE.toLong() || !release.name.matches(Regex("[0-9A-Za-z.-]{1,64}")) ||
+            release.size !in 1..MAX_APK || !release.hash.matches(Regex("[0-9a-fA-F]{64}")))
+            throw IOException("Некорректные сведения о версии")
+        return release
+    } finally { c.disconnect() }
+}
+
+private fun updateFile(context: Context) = File(File(context.cacheDir, "tv-updates"), "Lampan-TV.apk")
+
 @Suppress("DEPRECATION")
-private fun validateUpdate(context: Context, name: String): String? {
-    if (!name.matches(Regex("Lampan-TV-[0-9]+[.]apk"))) return "Некорректное имя APK"
-    val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-        ?: return "Папка загрузки недоступна"
-    val file = File(dir, name)
-    if (!file.isFile || file.length() == 0L) return "APK не найден"
+private fun validateUpdate(context: Context, file: File, expectedCode: Long? = null) {
     val pm = context.packageManager
     val installed = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
     val downloaded = pm.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNATURES)
-        ?: return "Не удалось прочитать APK"
-    if (downloaded.packageName != context.packageName) return "Неверный пакет приложения"
+        ?: throw IOException("Не удалось прочитать APK")
+    if (downloaded.packageName != context.packageName) throw IOException("Неверный пакет APK")
     val oldSignatures = installed.signatures?.toSet().orEmpty()
-    val newSignatures = downloaded.signatures?.toSet().orEmpty()
-    if (oldSignatures.isEmpty() || newSignatures != oldSignatures) return "Подпись APK не совпадает"
-    if (downloaded.longVersionCode <= installed.longVersionCode) return "Уже установлена актуальная версия"
-    return null
+    if (oldSignatures.isEmpty() || downloaded.signatures?.toSet().orEmpty() != oldSignatures)
+        throw IOException("Подпись APK не совпадает")
+    if (downloaded.longVersionCode <= installed.longVersionCode ||
+        (expectedCode != null && downloaded.longVersionCode != expectedCode))
+        throw IOException("Версия APK не совпадает")
+}
+
+private suspend fun downloadUpdate(context: Context, release: TvRelease, progress: suspend (Int) -> Unit): File {
+    val file = updateFile(context)
+    val dir = file.parentFile ?: throw IOException("Нет папки обновлений")
+    if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Нет папки обновлений")
+    val partial = File(dir, "download.part")
+    file.delete()
+    partial.delete()
+    try {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val c = connectUpdate(RELEASE + "Lampan-TV-${release.code}.apk")
+        try {
+            c.inputStream.use { input ->
+                partial.outputStream().use { output ->
+                    val bytes = ByteArray(65536)
+                    var total = 0L
+                    var last = -1
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val n = input.read(bytes)
+                        if (n < 0) break
+                        total += n
+                        if (total > release.size) throw IOException("Размер APK не совпадает")
+                        digest.update(bytes, 0, n)
+                        output.write(bytes, 0, n)
+                        val percent = (total * 100 / release.size).toInt()
+                        if (percent != last) { last = percent; progress(percent) }
+                    }
+                    if (total != release.size) throw IOException("Неполная загрузка APK")
+                }
+            }
+        } finally { c.disconnect() }
+        val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        if (!hash.equals(release.hash, true)) throw IOException("Контрольная сумма APK не совпадает")
+        if (!partial.renameTo(file)) throw IOException("Не удалось сохранить APK")
+        validateUpdate(context, file, release.code)
+        return file
+    } catch (e: Exception) {
+        file.delete()
+        throw e
+    } finally { partial.delete() }
 }
 
 @Composable
 internal fun TvUpdateControl() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val owner = context as? LifecycleOwner
-    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-    val prefs = remember { context.getSharedPreferences("tv_update", Context.MODE_PRIVATE) }
-    val currentVersion = BuildConfig.VERSION_CODE
-    var id by remember {
-        mutableStateOf(
-            if (prefs.getInt("from_version", -1) == currentVersion && prefs.getBoolean("pending", false))
-                prefs.getLong("download", -1L)
-            else -1L
-        )
-    }
-    var status by remember { mutableStateOf(if (id >= 0) "Загрузка обновления…" else "Обновить приложение") }
-    var busy by remember { mutableStateOf(id >= 0) }
-    var requestingPermission by remember { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var waitingPermission by rememberSaveable { mutableStateOf(false) }
 
-    fun finishAttempt(message: String) {
-        prefs.edit().putBoolean("pending", false).apply()
-        id = -1L
+    val installer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         busy = false
-        status = message
+        status = "Установка завершена или отменена. Проверить снова можно кнопкой ниже."
     }
 
-    fun startDownload() {
+    fun openInstaller() {
         try {
-            val previous = prefs.getLong("download", -1L)
-            if (previous >= 0) runCatching { manager.remove(previous) }
-            prefs.edit().clear().apply()
-            val name = "Lampan-TV-" + System.currentTimeMillis() + ".apk"
-            val request = DownloadManager.Request(Uri.parse(UPDATE_URL))
-                .setTitle("Lampan TV")
-                .setMimeType(APK_MIME)
-                .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, name)
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            val newId = manager.enqueue(request)
-            prefs.edit().putLong("download", newId).putString("file", name)
-                .putInt("from_version", currentVersion).putBoolean("pending", true).apply()
+            val file = updateFile(context)
+            validateUpdate(context, file)
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".updates", file)
+            status = "Подтвердите установку в Android"
             busy = true
-            status = "Загрузка обновления…"
-            id = newId
+            installer.launch(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, APK_MIME)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
         } catch (e: Exception) {
-            finishAttempt("Не удалось начать загрузку. Повторить")
+            busy = false
+            status = "Ошибка установки: " + (e.message ?: e.javaClass.simpleName)
         }
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        requestingPermission = false
-        if (context.packageManager.canRequestPackageInstalls()) startDownload()
-        else status = "Разрешите установку обновлений"
-    }
-
-    val installer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        // The running process is normally replaced after a successful self-update.
-        // Returning without replacement means a retry is allowed, not an auto-install loop.
-        busy = false
-        status = "Обновить приложение"
-    }
-
-    LaunchedEffect(Unit) {
-        if (prefs.getInt("from_version", -1) != currentVersion) {
-            val previous = prefs.getLong("download", -1L)
-            if (previous >= 0) runCatching { manager.remove(previous) }
-            prefs.edit().clear().apply()
-        }
-    }
-
-    LaunchedEffect(id) {
-        val downloadId = id
-        if (downloadId < 0) return@LaunchedEffect
-        busy = true
-        try {
-            while (true) {
-                val snapshot = withContext(Dispatchers.IO) {
-                    manager.query(DownloadManager.Query().setFilterById(downloadId)).use { c ->
-                        if (!c.moveToFirst()) Triple(DownloadManager.STATUS_FAILED, 0L, -1L)
-                        else Triple(
-                            c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)),
-                            c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
-                            c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
-                        )
-                    }
-                }
-                val (state, bytes, total) = snapshot
-                if (state == DownloadManager.STATUS_FAILED) {
-                    finishAttempt("Ошибка загрузки. Повторить")
-                    break
-                }
-                if (state == DownloadManager.STATUS_SUCCESSFUL) {
-                    status = "Проверка обновления…"
-                    val name = prefs.getString("file", null).orEmpty()
-                    val error = withContext(Dispatchers.IO) { validateUpdate(context, name) }
-                    if (error != null) {
-                        finishAttempt(error)
-                        break
-                    }
-                    // Do not pop up the installer over another app or while the TV is asleep.
-                    while (owner != null && !owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) delay(300)
-                    if (!context.packageManager.canRequestPackageInstalls()) {
-                        finishAttempt("Разрешите установку и повторите")
-                        break
-                    }
-                    val uri = manager.getUriForDownloadedFile(downloadId) ?: error("APK unavailable")
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, APK_MIME)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    prefs.edit().putBoolean("pending", false).apply()
-                    status = "Подтвердите установку в Android"
-                    installer.launch(intent)
-                    break
-                }
-                status = if (total > 0) "Загрузка обновления: ${(bytes * 100 / total).coerceIn(0L, 100L)}%"
-                else "Загрузка обновления…"
-                delay(500)
-            }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            finishAttempt("Не удалось проверить или открыть APK. Повторить")
-        }
+        waitingPermission = false
+        if (context.packageManager.canRequestPackageInstalls()) openInstaller()
+        else { busy = false; status = "Установка не разрешена" }
     }
 
     OutlinedButton(
         modifier = Modifier.fillMaxWidth().tvFocus(),
-        enabled = !busy && !requestingPermission,
+        enabled = !busy && !waitingPermission,
         onClick = {
-            if (context.packageManager.canRequestPackageInstalls()) startDownload()
-            else {
+            busy = true
+            status = "Проверяем версию…"
+            scope.launch {
                 try {
-                    requestingPermission = true
-                    status = "Разрешите установку приложений"
-                    permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)))
+                    val release = withContext(Dispatchers.IO) { readRelease() }
+                    if (release.code <= BuildConfig.VERSION_CODE.toLong()) {
+                        status = "Установлена актуальная версия: " + BuildConfig.VERSION_NAME
+                        busy = false
+                        return@launch
+                    }
+                    status = "Скачиваем " + release.name + "…"
+                    withContext(Dispatchers.IO) {
+                        downloadUpdate(context, release) { percent ->
+                            withContext(Dispatchers.Main) { status = "Загрузка: $percent%" }
+                        }
+                    }
+                    while (owner != null && !owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) delay(200)
+                    if (context.packageManager.canRequestPackageInstalls()) openInstaller()
+                    else {
+                        waitingPermission = true
+                        status = "Разрешите установку. После возврата откроется установщик."
+                        permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)))
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    requestingPermission = false
-                    status = "Откройте разрешение на установку в настройках Android"
+                    waitingPermission = false
+                    busy = false
+                    status = "Ошибка обновления: " + (e.message ?: e.javaClass.simpleName)
                 }
             }
         },
-    ) { Text(status) }
+    ) { Text("Обновить приложение") }
+    if (status.isNotBlank()) Text(status)
 }
