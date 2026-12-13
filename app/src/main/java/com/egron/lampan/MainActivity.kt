@@ -1933,6 +1933,12 @@ private fun SettingsScreen(
             val prefs = context.getSharedPreferences("tv_latency", Context.MODE_PRIVATE)
             var renderMs by remember { mutableStateOf(prefs.getInt("raop_render_ms", 250)) }
             var leadMs by remember { mutableStateOf(prefs.getInt("lead_ms", 250)) }
+            var offsetMs by remember { mutableStateOf(prefs.getInt("raop_offset_ms", 0).coerceIn(-500, 0)) }
+            val applyOffset: (Int) -> Unit = { value ->
+                offsetMs = value.coerceIn(-500, 0)
+                prefs.edit().putInt("raop_offset_ms", offsetMs).apply()
+                if (streaming) context.startService(Intent(context, AudioCaptureService::class.java).apply { action = "APPLY_AUDIO_SETTINGS" })
+            }
             val apply: (Int, Int) -> Unit = { render, lead ->
                 renderMs = render
                 leadMs = lead
@@ -1976,6 +1982,22 @@ private fun SettingsScreen(
             }
             Text("50–200 мс и опережение менее 40 мс — экспериментальный режим. Колонка может не принять малый буфер или пропускать звук. При сбоях выберите «Кино». Фактическую задержку определяет также приёмник.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Настройки применяются автоматически. При активной трансляции колонка переподключится.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionCard(title = "Коррекция задержки AirPlay 1") {
+                Text("$offsetMs мс", style = MaterialTheme.typography.headlineLarge)
+                Text("Отрицательное значение запрашивает более раннее воспроизведение на колонке. Не меняет HDMI или видео. Экспериментально: возможны пропуски звука.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { applyOffset(offsetMs - 50) }, enabled = offsetMs > -500) { Text("−50") }
+                    OutlinedButton(onClick = { applyOffset(offsetMs - 10) }, enabled = offsetMs > -500) { Text("−10") }
+                    OutlinedButton(onClick = { applyOffset(offsetMs + 10) }, enabled = offsetMs < 0) { Text("+10") }
+                    OutlinedButton(onClick = { applyOffset(offsetMs + 50) }, enabled = offsetMs < 0) { Text("+50") }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { applyOffset(0) }, enabled = offsetMs != 0, modifier = Modifier.weight(1f)) { Text("Сброс 0") }
+                    OutlinedButton(onClick = { applyOffset(-100) }, enabled = offsetMs != -100, modifier = Modifier.weight(1f)) { Text("−100") }
+                    OutlinedButton(onClick = { applyOffset(-450) }, enabled = offsetMs != -450, modifier = Modifier.weight(1f)) { Text("−450") }
+                }
+                Text("Начните с −100 мс. При сбоях верните 0 мс; профиль буфера сам по себе эту коррекцию не отменяет.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             SectionCard(title = "Проверка HDMI / AirPlay") {
                 AvSyncTestControl()
             }
